@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import JsBarcode from "jsbarcode";
-import api, { getStaticUrl } from "../api/api";
+import api, { getStaticUrl, IMAGE_WIDTH } from "../api/api";
 import "./LabelPrinter.css";
 import "./LabelPrinterTheme.css";
 import { LABEL_PRINTER_LANGUAGE_KEY, translateLabelPrinter } from "../utils/labelPrinterTranslations";
@@ -639,7 +639,7 @@ const LabelPreview = ({ item, size, isPrint = false, activeLayer = "", interacti
       return renderInlineInput("price", "price", item.price || "", item.priceAlign || "left") || (item.showPrice && item.price ? <span className={`label-printer-preview-price is-align-${item.priceAlign || "left"}`}>{item.price}</span> : null);
     }
     if (layerId === "image") {
-      return item.showImage && item.imageUrl ? <div className="label-printer-preview-image"><img alt="" src={getStaticUrl(item.imageUrl)} /></div> : null;
+      return item.showImage && item.imageUrl ? <div className="label-printer-preview-image"><img alt="" decoding="async" src={getStaticUrl(item.imageUrl, { w: IMAGE_WIDTH.card })} /></div> : null;
     }
     if (layerId === "barcode") {
       return item.showBarcode ? <div className="label-printer-preview-barcode"><BarcodePreview height={barcodeHeight} heightScale={barcodeHeightScale} scale={barcodeScale} value={item.barcode} /></div> : null;
@@ -748,7 +748,7 @@ const buildPrintDocument = (items, size, printRotation = "clockwise") => {
     Array.from({ length: Math.max(1, Math.min(1000, Number(item.quantity) || 1)) }, () => {
       const metrics = getLabelRenderMetrics(size, item);
       const barcode = item.showBarcode ? createBarcodeSvg(item.barcode, metrics.barcodeHeight, metrics.barcodeScale, metrics.barcodeHeightScale) : "";
-      const imageUrl = item.showImage && item.imageUrl ? getStaticUrl(item.imageUrl) : "";
+      const imageUrl = item.showImage && item.imageUrl ? getStaticUrl(item.imageUrl, { w: 600 }) : "";
       const sku = item.sku || item.subtitle || item.barcode || "LABEL";
       const layerMarkup = getLayerOrder(item).map((layerId) => {
         let content = "";
@@ -1815,7 +1815,7 @@ function LabelPrinter() {
               return (
                 <div className={`label-printer-product-row ${hasSavedDesign ? "has-design" : ""} ${editingItem?.productId === product.id ? "is-selected" : ""}`} key={product.id}>
                   <button className="label-printer-product-select" aria-pressed={editingItem?.productId === product.id} onClick={() => selectProductForEditor(product)} type="button">
-                    {product.image_url ? <img alt="" src={getStaticUrl(product.image_url)} /> : <span className="label-printer-product-mark">SKU</span>}
+                    {product.image_url ? <img alt="" decoding="async" loading="lazy" src={getStaticUrl(product.image_url, { w: IMAGE_WIDTH.thumb })} /> : <span className="label-printer-product-mark">SKU</span>}
                     <span>
                       <strong dir="auto">{product.name}</strong>
                       <small dir="ltr">{product.article_no}</small>
@@ -1873,7 +1873,7 @@ function LabelPrinter() {
               return (
                 <div className={`label-printer-queue-row ${!draftItem && item.id === selectedId ? "is-selected" : ""}`} key={item.id}>
                   <button className="label-printer-queue-select" aria-pressed={!draftItem && item.id === selectedId} onClick={() => { setDraftItem(null); setSelectedId(item.id); }} type="button">
-                    {item.imageUrl ? <img className="label-printer-queue-thumbnail" alt="" src={getStaticUrl(item.imageUrl)} /> : <span className="label-printer-queue-thumbnail" aria-hidden="true">SKU</span>}
+                    {item.imageUrl ? <img className="label-printer-queue-thumbnail" alt="" decoding="async" loading="lazy" src={getStaticUrl(item.imageUrl, { w: IMAGE_WIDTH.thumb })} /> : <span className="label-printer-queue-thumbnail" aria-hidden="true">SKU</span>}
                     <strong className="label-printer-queue-sku" dir="ltr">{sku}</strong>
                   </button>
                   <div className="label-printer-queue-qty" aria-label={t("Copies for {sku}", { sku })}>
@@ -1959,7 +1959,7 @@ function LabelPrinter() {
               <>
                 <div className="label-printer-editor-head">
                   <div className="label-printer-editor-product">
-                    {editingItem.imageUrl ? <img alt="" src={getStaticUrl(editingItem.imageUrl)} /> : <span className="label-printer-editor-product-mark">SKU</span>}
+                    {editingItem.imageUrl ? <img alt="" decoding="async" src={getStaticUrl(editingItem.imageUrl, { w: IMAGE_WIDTH.tile })} /> : <span className="label-printer-editor-product-mark">SKU</span>}
                     <span id="label-editor-title">{t("Label editor")}</span>
 
                     <small>{editingItem.sku || editingItem.barcode || t("Custom label")}</small>
