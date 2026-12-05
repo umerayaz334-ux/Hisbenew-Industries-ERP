@@ -5143,25 +5143,90 @@
   font-weight: 700;
 }
 
-/* Business / store name chip in pending dispatch rows */
-.shipping-business-name {
-  display: inline-flex;
-  max-width: 260px;
+/* Pending dispatch rows: aligned columns
+   [customer + business] [date] [order #] [platform] [units] */
+/* Every row's grid must be the same width, or the columns drift per row. */
+.shipping-page .shipping-order-header:has(.is-aligned),
+.shipping-page .shipping-order-identity:has(.is-aligned) {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.shipping-page .shipping-order-summary.is-aligned {
+  flex: 1 1 0;
+  width: 100%;
+  display: grid;
+  grid-template-columns: 96px minmax(200px, 1fr) 150px 84px 86px;
   align-items: center;
-  gap: 5px;
-  padding: 3px 10px;
-  border: 1px solid #d8e3ec;
-  border-radius: 999px;
-  background: #f1f6fa;
-  color: #2f4f66;
-  font-size: 13px;
-  font-weight: 700;
-  line-height: 1.2;
+  column-gap: 16px;
+  row-gap: 4px;
+  min-width: 0;
+}
+
+.shipping-page .shipping-order-summary.is-aligned .shipping-order-badges {
+  display: contents;
+}
+
+.shipping-page .shipping-order-summary.is-aligned .shipping-order-badges > span {
+  justify-self: start;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.shipping-business-name svg {
+.shipping-page .shipping-order-who {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.shipping-page .shipping-order-who .shipping-customer-name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shipping-page .shipping-order-summary.is-aligned .shipping-order-date {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Business / store name under the customer name */
+.shipping-page .shipping-business-name {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  align-items: center;
+  gap: 4px;
+  color: #5b7486;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.shipping-page .shipping-business-name > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shipping-page .shipping-business-name svg {
   flex: 0 0 auto;
+  width: 11px;
+  height: 11px;
+  opacity: 0.7;
+}
+
+@media (max-width: 900px) {
+  .shipping-page .shipping-order-summary.is-aligned {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .shipping-page .shipping-order-summary.is-aligned .shipping-order-badges {
+    display: flex;
+    flex-wrap: wrap;
+    grid-column: 1 / -1;
+    gap: 6px;
+  }
 }

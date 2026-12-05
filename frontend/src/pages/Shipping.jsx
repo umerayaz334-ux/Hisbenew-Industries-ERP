@@ -3782,20 +3782,7 @@ function Shipping({ userRole }) {
 
                       </div>
 
-                      <div className="shipping-order-summary">
-
-                        <strong className="shipping-customer-name">
-
-                          {order.customer_name || "Unnamed customer"}
-
-                        </strong>
-
-                        {order.customer_company && (
-                          <span className="shipping-business-name" title="Business name">
-                            <Icon name="store" size={13} />
-                            {order.customer_company}
-                          </span>
-                        )}
+                      <div className="shipping-order-summary is-aligned">
 
                         <span className="shipping-order-date">
 
@@ -3803,11 +3790,23 @@ function Shipping({ userRole }) {
 
                         </span>
 
+                        <span className="shipping-order-who">
+                          <strong className="shipping-customer-name">
+                            {order.customer_name || "Unnamed customer"}
+                          </strong>
+                          {order.customer_company && (
+                            <span className="shipping-business-name" title={order.customer_company}>
+                              <Icon name="store" size={13} />
+                              <span>{order.customer_company}</span>
+                            </span>
+                          )}
+                        </span>
+
                         <span className="shipping-order-badges">
 
-                          <span className="shipping-order-number-chip">
+                          <span className="shipping-order-number-chip" title={`Order ${order.order_no}`}>
 
-                            #{order.order_no}
+                            #{String(order.order_no || "").replace(/^#+/, "")}
 
                           </span>
 
