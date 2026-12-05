@@ -5142,3 +5142,26 @@
   font-size: 13px;
   font-weight: 700;
 }
+
+/* Business / store name chip in pending dispatch rows */
+.shipping-business-name {
+  display: inline-flex;
+  max-width: 260px;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border: 1px solid #d8e3ec;
+  border-radius: 999px;
+  background: #f1f6fa;
+  color: #2f4f66;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shipping-business-name svg {
+  flex: 0 0 auto;
+}

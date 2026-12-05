@@ -18636,7 +18636,7 @@ def get_pending_shipping_orders(request: Request, db: Session = Depends(get_db))
 
     pending_orders = []
     for order in orders:
-        customer_label, _customer_company_label = privacy_order_customer_labels(
+        customer_label, customer_company_label = privacy_order_customer_labels(
             order,
             order.customer,
             is_unassigned_import_customer(order.customer),
@@ -18652,6 +18652,11 @@ def get_pending_shipping_orders(request: Request, db: Session = Depends(get_db))
             "order_no": order.order_no,
             "customer_id": order.customer.id if order.customer else None,
             "customer_name": customer_label,
+            # Business / store name (hidden by the same privacy rules as the customer label).
+            "customer_company": customer_company_label
+            if customer_company_label
+            and customer_company_label.strip().lower() != str(customer_label or "").strip().lower()
+            else None,
             "order_contact_name": order.import_contact_name,
             "shipping_name": order.import_shipping_name,
             "customer_phone": customer_phone,

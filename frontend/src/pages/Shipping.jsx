@@ -12,6 +12,7 @@ import {
   DIRECT_PRINTER_STORAGE_KEY,
   applyLabelDesignToItem,
   createLabelPrinterItemForProduct,
+  escapeHtml,
   fetchLocalPrinterBridge,
   getBarcodeHeightScale,
   getLabelRenderMetrics,
@@ -37,6 +38,13 @@ import "./Products.css";
 function Icon({ name, size = 18 }) {
 
   const paths = {
+
+    store: (
+      <>
+        <path d="M3 9 4.5 4h15L21 9M3 9h18M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0" />
+        <path d="M5 12v8h14v-8M10 20v-5h4v5" />
+      </>
+    ),
 
     package: (
 
@@ -2012,25 +2020,25 @@ function Shipping({ userRole }) {
       return;
     }
 
-    const orderNo = order.order_no || "N/A";
-    const customerName = order.customer_name || "Unnamed Customer";
+    const orderNo = escapeHtml(order.order_no || "N/A");
+    const customerName = escapeHtml(order.customer_name || "Unnamed Customer");
     const orderDate = order.order_date ? formatOrderDate(order.order_date) : new Date().toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" });
     const items = order.items || [];
     const totalUnits = items.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
     const totalItems = items.length;
 
     const itemsHtml = items.map((item, idx) => {
-      const imgUrl = item.product_image_url ? getStaticUrl(item.product_image_url) : "";
-      const initials = getProductInitials(item.article_no, item.product_name);
-      const articleNo = item.article_no || "&mdash;";
-      const name = item.product_name || "&mdash;";
+      const imgUrl = getStaticUrl(item.product_image_url, { w: 160 });
+      const initials = getProductInitials(item.article_no, item.product_name) || "PR";
+      const articleNo = escapeHtml(item.article_no || "—");
+      const name = escapeHtml(item.product_name || "—");
       const qty = Number(item.quantity || 0);
 
       return `
         <tr>
           <td style="text-align: center; width: 40px; color: #000000; font-weight: 800; font-size: 14px; border: 1.5px solid #000000;">${idx + 1}</td>
           <td style="width: 76px; text-align: center; border: 1.5px solid #000000;">
-            ${imgUrl ? `<img decoding="async" loading="lazy" src="${imgUrl}" alt="${articleNo}" style="width: 60px; height: 60px; object-fit: cover; border-radius: 4px; border: 2px solid #000000; display: block; margin: auto;" />` : `<div style="width: 60px; height: 60px; border-radius: 4px; background: #ffffff; border: 2px solid #000000; display: flex; align-items: center; justify-content: center; font-weight: 900; color: #000000; margin: auto; font-size: 18px;">${initials}</div>`}
+            <div class="packing-thumbnail" ${imgUrl ? `data-image-src="${escapeHtml(imgUrl)}" data-image-alt="${articleNo}"` : ""}>${initials}</div>
           </td>
           <td style="border: 1.5px solid #000000;">
             <div style="font-weight: 900; font-size: 16.5px; color: #000000; letter-spacing: -0.01em;">${articleNo}</div>
@@ -2130,6 +2138,25 @@ function Shipping({ userRole }) {
             vertical-align: middle;
             color: #000000;
           }
+          .packing-thumbnail {
+            width: 60px;
+            height: 60px;
+            display: grid;
+            place-items: center;
+            overflow: hidden;
+            margin: auto;
+            border: 2px solid #000000;
+            border-radius: 4px;
+            background: #ffffff;
+            font-size: 18px;
+            font-weight: 900;
+          }
+          .packing-thumbnail img {
+            display: block;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+          }
           .sheet-summary {
             display: flex;
             justify-content: space-between;
@@ -2212,8 +2239,8 @@ function Shipping({ userRole }) {
       </head>
       <body>
         <div class="no-print" style="margin-bottom: 16px; text-align: right;">
-          <button onclick="window.print()" style="background: #000000; color: #ffffff; font-weight: 800; font-size: 14px; padding: 9px 20px; border: none; border-radius: 6px; cursor: pointer;">
-            Print Sheet
+          <button id="print-sheet" type="button" disabled style="background: #000000; color: #ffffff; font-weight: 800; font-size: 14px; padding: 9px 20px; border: none; border-radius: 6px; cursor: pointer;">
+            Loading thumbnails…
           </button>
         </div>
 
@@ -2278,11 +2305,6 @@ function Shipping({ userRole }) {
           </div>
         </div>
 
-        <script>
-          window.onload = function() {
-            window.print();
-          };
-        </script>
       </body>
       </html>
     `;
@@ -2290,6 +2312,44 @@ function Shipping({ userRole }) {
     printWindow.document.open();
     printWindow.document.write(htmlContent);
     printWindow.document.close();
+
+    const printButton = printWindow.document.getElementById("print-sheet");
+    const thumbnailCells = Array.from(printWindow.document.querySelectorAll("[data-image-src]"));
+    const pendingImages = new Set();
+    const loadThumbnails = Promise.all(thumbnailCells.map(async (cell) => {
+      // Decode off-document so partial images never appear in the preview.
+      const image = new Image();
+      image.alt = cell.dataset.imageAlt;
+      pendingImages.add(image);
+      image.src = cell.dataset.imageSrc;
+      try {
+        await image.decode();
+        if (pendingImages.has(image) && !printWindow.closed) cell.replaceChildren(image);
+      } catch {
+        // Keep the SKU initials when an image is unavailable.
+      } finally {
+        pendingImages.delete(image);
+      }
+    }));
+
+    let timeoutId;
+    const thumbnailTimeout = new Promise((resolve) => {
+      timeoutId = window.setTimeout(resolve, 6000);
+    });
+    const print = () => {
+      if (!printWindow.closed) printWindow.print();
+    };
+
+    Promise.race([loadThumbnails, thumbnailTimeout]).then(() => {
+      window.clearTimeout(timeoutId);
+      for (const image of pendingImages) image.removeAttribute("src");
+      pendingImages.clear();
+      if (printWindow.closed) return;
+      printButton.textContent = "Print Sheet";
+      printButton.disabled = false;
+      printButton.addEventListener("click", print);
+      print();
+    });
   };
 
   const startEditing = (record) => {
@@ -2915,6 +2975,8 @@ function Shipping({ userRole }) {
         order.order_no,
 
         order.customer_name,
+
+        order.customer_company,
 
         order.platform,
 
@@ -3727,6 +3789,13 @@ function Shipping({ userRole }) {
                           {order.customer_name || "Unnamed customer"}
 
                         </strong>
+
+                        {order.customer_company && (
+                          <span className="shipping-business-name" title="Business name">
+                            <Icon name="store" size={13} />
+                            {order.customer_company}
+                          </span>
+                        )}
 
                         <span className="shipping-order-date">
 
