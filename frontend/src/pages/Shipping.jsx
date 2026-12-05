@@ -39,6 +39,13 @@ function Icon({ name, size = 18 }) {
 
   const paths = {
 
+    store: (
+      <>
+        <path d="M3 9 4.5 4h15L21 9M3 9h18M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0" />
+        <path d="M5 12v8h14v-8M10 20v-5h4v5" />
+      </>
+    ),
+
     package: (
 
       <>
@@ -2969,6 +2976,8 @@ function Shipping({ userRole }) {
 
         order.customer_name,
 
+        order.customer_company,
+
         order.platform,
 
         order.shipping_phone,
@@ -3780,6 +3789,13 @@ function Shipping({ userRole }) {
                           {order.customer_name || "Unnamed customer"}
 
                         </strong>
+
+                        {order.customer_company && (
+                          <span className="shipping-business-name" title="Business name">
+                            <Icon name="store" size={13} />
+                            {order.customer_company}
+                          </span>
+                        )}
 
                         <span className="shipping-order-date">
 
