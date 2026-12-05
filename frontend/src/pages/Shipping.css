@@ -5156,7 +5156,7 @@
   flex: 1 1 0;
   width: 100%;
   display: grid;
-  grid-template-columns: 96px minmax(200px, 1fr) 150px 84px 86px;
+  grid-template-columns: 96px minmax(220px, 300px) 150px 96px 96px minmax(0, 1fr);
   align-items: center;
   column-gap: 16px;
   row-gap: 4px;
