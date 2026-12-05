@@ -13213,6 +13213,13 @@ PRINT_AGENT_DIR = PROJECT_DIR / "print-agent"
 PRINT_AGENT_SCRIPT = PRINT_AGENT_DIR / "printer_agent.py"
 PRINT_AGENT_PID_FILE = PRINT_AGENT_DIR / "agent.pid"
 
+# Windows: run helper processes without a console window. CREATE_NO_WINDOW is
+# ignored when combined with DETACHED_PROCESS, so it must be used on its own;
+# with Windows Terminal as the default terminal a detached console program
+# (or the real interpreter behind a venv python.exe launcher) otherwise opens
+# an empty terminal window.
+HIDDEN_PROCESS_FLAGS = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000) if os.name == "nt" else 0
+
 
 def _print_agent_python() -> str:
     venv_python = BACKEND_DIR / "venv" / "Scripts" / "python.exe"
@@ -13232,6 +13239,7 @@ def _print_agent_process_running(pid: int | None = None) -> bool:
                 capture_output=True,
                 text=True,
                 check=False,
+                creationflags=HIDDEN_PROCESS_FLAGS,
             )
             output = (result.stdout or "").strip().lower()
             return bool(output) and "no tasks" not in output and str(pid) in output
@@ -13275,6 +13283,7 @@ def _stop_all_local_print_agents() -> None:
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                     check=False,
+                    creationflags=HIDDEN_PROCESS_FLAGS,
                 )
         try:
             PRINT_AGENT_PID_FILE.unlink(missing_ok=True)
@@ -13294,6 +13303,7 @@ def _stop_all_local_print_agents() -> None:
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             check=False,
+            creationflags=HIDDEN_PROCESS_FLAGS,
         )
 
 
@@ -13313,9 +13323,9 @@ def _start_local_print_agent(erp_api: str | None = None) -> dict:
 
     creationflags = 0
     if os.name == "nt":
-        creationflags = getattr(subprocess, "DETACHED_PROCESS", 0x00000008) | getattr(
-            subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200
-        ) | getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+        # Hidden console (not DETACHED_PROCESS): the agent and the interpreter a
+        # venv launcher starts share an invisible console instead of opening one.
+        creationflags = HIDDEN_PROCESS_FLAGS | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
 
     process = subprocess.Popen(
         [_print_agent_python(), str(PRINT_AGENT_SCRIPT)],
