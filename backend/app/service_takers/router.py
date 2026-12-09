@@ -288,20 +288,120 @@ def product_response(product: ServiceTakerProduct) -> dict:
     }
 
 
-def service_taker_account_balance(db: Session, client: ServiceTaker) -> float:
+def service_taker_statement(db: Session, client: ServiceTaker) -> dict:
+    """Full payment ledger for one service taker: charges, payments and running balance.
+
+    A positive balance means the service taker owes us; a negative balance means
+    they paid in advance and we owe them (credit).
+    """
     def rows(model):
         return db.query(model).filter(model.service_taker_id == client.id, model.tenant_id == client.tenant_id).all()
 
+    entries: list[dict] = []
     manufacturing = rows(ServiceTakerManufacturingOrder)
-    charges = sum(manufacturing_quote_total(o) + float(o.shipping_cost or 0)
-                  for o in manufacturing if o.status not in {"Cancelled", "Rejected"})
-    charges += sum(order_total(o) for o in rows(ServiceTakerOrder) if o.status != "Cancelled")
-    charges += sum(float(o.shipping_cost or 0) for o in rows(ServiceTakerShippingRequest) if o.status != "Cancelled")
-    paid = sum(manufacturing_paid_total(o) for o in manufacturing)
-    return max(0.0, round(charges - paid, 2))
+    for order in manufacturing:
+        reference = order.client_reference or order.request_no
+        if order.status not in {"Cancelled", "Rejected"}:
+            quote = manufacturing_quote_total(order)
+            if quote:
+                entries.append({
+                    "date": order.confirmed_at or order.created_at,
+                    "kind": "charge",
+                    "category": "Manufacturing",
+                    "reference": order.request_no,
+                    "description": f"Manufacturing order {reference} ({order.status})",
+                    "charge": quote, "payment": 0.0, "status": order.status,
+                })
+            if float(order.shipping_cost or 0):
+                entries.append({
+                    "date": order.ready_at or order.confirmed_at or order.created_at,
+                    "kind": "charge",
+                    "category": "Shipping",
+                    "reference": order.request_no,
+                    "description": f"Shipping for manufacturing order {reference}",
+                    "charge": round(float(order.shipping_cost or 0), 2), "payment": 0.0,
+                    "status": order.shipping_status or order.status,
+                })
+        for payment in order.payments:
+            status = manufacturing_payment_status(payment)
+            entries.append({
+                "date": payment.paid_at or payment.created_at,
+                "kind": "payment",
+                "category": payment.payment_type or "Payment",
+                "reference": payment.reference or order.request_no,
+                "description": " / ".join(part for part in (
+                    f"{payment.payment_type or 'Payment'} for {reference}",
+                    payment.method, payment.note,
+                ) if part),
+                "charge": 0.0,
+                "payment": round(float(payment.amount or 0), 2),
+                "status": status,
+                "proof_url": payment.proof_url,
+            })
+    for order in rows(ServiceTakerOrder):
+        total = order_total(order)
+        if order.status == "Cancelled" or not total:
+            continue
+        entries.append({
+            "date": order.shipped_at or order.submitted_at or order.created_at,
+            "kind": "charge",
+            "category": "Fulfillment",
+            "reference": order.request_no,
+            "description": f"Fulfillment order {order.client_reference or order.request_no} ({order.status})",
+            "charge": total, "payment": 0.0, "status": order.status,
+        })
+    for shipment in rows(ServiceTakerShippingRequest):
+        cost = round(float(shipment.shipping_cost or 0), 2)
+        if shipment.status == "Cancelled" or not cost:
+            continue
+        entries.append({
+            "date": shipment.created_at,
+            "kind": "charge",
+            "category": "Shipping",
+            "reference": shipment.request_no,
+            "description": f"Shipping request {shipment.request_no} to {shipment.recipient_name}",
+            "charge": cost, "payment": 0.0, "status": shipment.status,
+        })
+
+    entries.sort(key=lambda entry: (entry["date"] or datetime.min, 0 if entry["kind"] == "charge" else 1))
+    running = 0.0
+    total_charged = total_paid = pending = rejected = 0.0
+    for entry in entries:
+        counts = entry["kind"] == "charge" or entry["status"] == "Confirmed"
+        entry["counts_toward_balance"] = counts
+        if entry["kind"] == "charge":
+            total_charged += entry["charge"]
+            running += entry["charge"]
+        elif counts:
+            total_paid += entry["payment"]
+            running -= entry["payment"]
+        elif entry["status"] == "Pending confirmation":
+            pending += entry["payment"]
+        else:
+            rejected += entry["payment"]
+        entry["balance"] = round(running, 2)
+    net = round(total_charged - total_paid, 2)
+    return {
+        "service_taker_id": client.id,
+        "company_name": client.company_name,
+        "currency": client.currency or "USD",
+        "total_charged": round(total_charged, 2),
+        "total_paid": round(total_paid, 2),
+        "pending_payments": round(pending, 2),
+        "rejected_payments": round(rejected, 2),
+        "net_balance": net,
+        "account_balance_due": max(0.0, net),
+        "advance_credit": max(0.0, round(-net, 2)),
+        "entries": entries,
+    }
+
+
+def service_taker_account_balance(db: Session, client: ServiceTaker) -> float:
+    return service_taker_statement(db, client)["account_balance_due"]
 
 
 def client_response(db: Session, client: ServiceTaker) -> dict:
+    account = service_taker_statement(db, client)
     user = db.query(User).filter(User.id == client.user_id).one_or_none()
     service_access = service_taker_service_access(user)
     products = db.query(ServiceTakerProduct).filter(
@@ -328,7 +428,10 @@ def client_response(db: Session, client: ServiceTaker) -> dict:
         "email": client.email,
         "phone": client.phone,
         "billing_address": client.billing_address,
-        "account_balance_due": service_taker_account_balance(db, client),
+        **{key: account[key] for key in (
+            "account_balance_due", "advance_credit", "net_balance",
+            "total_charged", "total_paid", "pending_payments",
+        )},
         "currency": client.currency,
         "pick_pack_fee": float(client.pick_pack_fee or 0),
         "additional_item_fee": float(client.additional_item_fee or 0),
@@ -1772,6 +1875,16 @@ def admin_dashboard(request: Request, db: Session = Depends(get_db)):
         ServiceTaker.id.desc(),
     ).all()
     return dashboard_response(db, clients)
+
+
+@router.get("/admin/clients/{client_id}/statement")
+def admin_client_statement(client_id: int, request: Request, db: Session = Depends(get_db)):
+    actor = require_admin(request, db)
+    client = service_taker_by_id(db, client_id)
+    tenant_id = getattr(request.state, "tenant_id", None) or actor.tenant_id
+    if tenant_id is not None and client.tenant_id != tenant_id:
+        raise HTTPException(status_code=404, detail="Service taker not found.")
+    return service_taker_statement(db, client)
 
 
 @router.post("/admin/clients/{client_id}/balance-reminder")

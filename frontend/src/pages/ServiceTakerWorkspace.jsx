@@ -403,6 +403,95 @@ function Modal({ title, subtitle, children, onClose, actions, className = "" }) 
   );
 }
 
+function balanceDirection(net) {
+  const value = Number(net || 0);
+  if (value > 0.004) return { tone: "is-due", label: "They owe us", amount: value };
+  if (value < -0.004) return { tone: "is-credit", label: "We owe them (advance credit)", amount: -value };
+  return { tone: "is-settled", label: "Fully settled", amount: 0 };
+}
+
+function ServiceTakerLedger({ client, onClose }) {
+  const [statement, setStatement] = useState(null);
+  const [loadError, setLoadError] = useState("");
+  const [filter, setFilter] = useState("all");
+
+  useEffect(() => {
+    let cancelled = false;
+    api.get(`/service-takers/admin/clients/${client.id}/statement`)
+      .then((response) => { if (!cancelled) setStatement(response.data); })
+      .catch((requestError) => {
+        if (!cancelled) setLoadError(requestError?.response?.data?.detail || "The payment ledger could not be loaded.");
+      });
+    return () => { cancelled = true; };
+  }, [client.id]);
+
+  const currency = statement?.currency || client.currency || "USD";
+  const direction = balanceDirection(statement?.net_balance);
+  const entries = (statement?.entries || []).filter((entry) => filter === "all" || entry.kind === filter);
+  const ordered = [...entries].reverse();
+
+  return (
+    <Modal
+      actions={<button className="service-secondary-button" onClick={onClose} type="button">Close</button>}
+      className="service-ledger-modal"
+      onClose={onClose}
+      subtitle={`${client.contact_name || ""}${client.contact_name ? " · " : ""}All charges and payments`}
+      title={`${client.company_name} — Payment ledger`}
+    >
+      {loadError && <div className="service-ledger-error">{loadError}</div>}
+      {!statement && !loadError && <div className="service-ledger-loading">Loading ledger…</div>}
+      {statement && (
+        <>
+          <div className="service-ledger-summary">
+            <div className={`service-ledger-headline ${direction.tone}`}>
+              <span>{direction.label}</span>
+              <strong>{money(direction.amount, currency)}</strong>
+            </div>
+            <div><span>Total charged</span><strong>{money(statement.total_charged, currency)}</strong></div>
+            <div><span>Total paid (confirmed)</span><strong>{money(statement.total_paid, currency)}</strong></div>
+            <div><span>Awaiting confirmation</span><strong>{money(statement.pending_payments, currency)}</strong></div>
+          </div>
+          <div className="service-ledger-filters" role="tablist">
+            {[["all", "All"], ["charge", "Charges"], ["payment", "Payments"]].map(([value, label]) => (
+              <button aria-selected={filter === value} className={filter === value ? "is-active" : ""} key={value} onClick={() => setFilter(value)} role="tab" type="button">{label}</button>
+            ))}
+          </div>
+          {ordered.length === 0 ? (
+            <div className="service-ledger-loading">No entries yet.</div>
+          ) : (
+            <div className="service-ledger-table-wrap">
+              <table className="service-ledger-table">
+                <thead>
+                  <tr><th>Date</th><th>Details</th><th>Status</th><th className="is-num">Charge</th><th className="is-num">Payment</th><th className="is-num">Balance</th></tr>
+                </thead>
+                <tbody>
+                  {ordered.map((entry, index) => (
+                    <tr className={entry.counts_toward_balance ? "" : "is-muted"} key={`${entry.kind}-${entry.reference}-${index}`}>
+                      <td>{shortDate(entry.date)}</td>
+                      <td>
+                        <span className={`service-ledger-kind is-${entry.kind}`}>{entry.category}</span>
+                        <div className="service-ledger-desc">{entry.description}</div>
+                        {entry.proof_url && <a href={getStaticUrl(entry.proof_url)} rel="noreferrer" target="_blank">View proof</a>}
+                      </td>
+                      <td>{entry.status}</td>
+                      <td className="is-num">{entry.charge ? money(entry.charge, currency) : ""}</td>
+                      <td className="is-num is-payment">{entry.payment ? money(entry.payment, currency) : ""}</td>
+                      <td className={`is-num ${Number(entry.balance) < 0 ? "is-credit" : Number(entry.balance) > 0 ? "is-due" : ""}`}>
+                        {Number(entry.balance) < 0 ? `${money(-entry.balance, currency)} CR` : money(entry.balance, currency)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <p className="service-ledger-note">Positive balance = the service taker owes you. "CR" = they paid in advance, so you owe them. Pending or rejected payments are listed but don't change the balance.</p>
+        </>
+      )}
+    </Modal>
+  );
+}
+
 function EmptyState({ title, detail }) {
   return (
     <div className="service-empty">
@@ -469,6 +558,7 @@ export default function ServiceTakerWorkspace({
   const [portalLocalStatusFilter, setPortalLocalStatusFilter] = useState("open");
   const [busy, setBusy] = useState("");
   const [sendingReminderIds, setSendingReminderIds] = useState([]);
+  const [ledgerClient, setLedgerClient] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -2018,8 +2108,19 @@ const tabs = [
                       <span>Label {money(client.label_fee, client.currency)}</span>
                     </div>
                     <div className="service-client-balance">
-                      <div><span>Total pending balance</span><strong>{money(client.account_balance_due || 0, client.currency)}</strong></div>
+                      {(() => {
+                        const direction = balanceDirection(client.net_balance ?? client.account_balance_due);
+                        return (
+                          <div className={`service-client-balance-head ${direction.tone}`}><span>{direction.label}</span><strong>{money(direction.amount, client.currency)}</strong></div>
+                        );
+                      })()}
+                      <div className="service-client-balance-split">
+                        <span>Charged <b>{money(client.total_charged || 0, client.currency)}</b></span>
+                        <span>Paid <b>{money(client.total_paid || 0, client.currency)}</b></span>
+                        {Number(client.pending_payments || 0) > 0 && <span>Pending <b>{money(client.pending_payments, client.currency)}</b></span>}
+                      </div>
                       <small>{client.email || "No email address"}</small>
+                      <button className="service-primary-button" type="button" onClick={() => setLedgerClient(client)}>View payment ledger</button>
                       <button className="service-secondary-button" type="button"
                         aria-busy={sendingReminderIds.includes(client.id)}
                         disabled={sendingReminderIds.includes(client.id) || !client.email || Number(client.account_balance_due || 0) <= 0}
@@ -5605,6 +5706,8 @@ const tabs = [
           </div>
         </Modal>
       )}
+
+      {ledgerClient && <ServiceTakerLedger client={ledgerClient} onClose={() => setLedgerClient(null)} />}
 
       {modal === "manufacturing" && (
         <Modal
