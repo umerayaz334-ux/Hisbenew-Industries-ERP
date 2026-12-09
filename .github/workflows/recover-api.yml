@@ -6,12 +6,38 @@ on:
         description: Install the explicitly approved automatic API recovery task
         type: boolean
         default: false
+      restart_api:
+        description: Force-restart the API on port 8000 (reboots the VPS if the process cannot be stopped)
+        type: boolean
+        default: false
 jobs:
   recover:
     runs-on: self-hosted
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+      - name: Force-restart the API only when explicitly requested
+        if: inputs.restart_api == true
+        shell: powershell
+        run: |
+          $listeners = @(Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue)
+          $failed = $false
+          foreach ($apiPid in ($listeners.OwningProcess | Select-Object -Unique)) {
+            if ($apiPid -le 4) { continue }
+            Write-Output "Stopping API listener PID $apiPid"
+            try { Stop-Process -Id $apiPid -Force -ErrorAction Stop } catch { Write-Output "Stop failed: $($_.Exception.Message)"; $failed = $true }
+          }
+          Start-Sleep -Seconds 3
+          if ($failed -or @(Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue).Count -gt 0) {
+            # A boot-time watchdog may already have relaunched it with the new code.
+            try { $h = Invoke-WebRequest 'http://127.0.0.1:8000/health' -UseBasicParsing -TimeoutSec 5 } catch { $h = $null }
+            if ($failed) {
+              Write-Output 'API process could not be stopped; rebooting the VPS in 15 seconds.'
+              shutdown.exe /r /t 15 /c "Hisbenew ERP API restart"
+              exit 0
+            }
+            Write-Output "Port 8000 is listening again (health: $($h.StatusCode))."
+          }
       - name: Inspect API and restore a missing backend process
         shell: powershell
         run: ./scripts/recover-api.ps1
