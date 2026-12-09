@@ -397,7 +397,16 @@ def service_taker_statement(db: Session, client: ServiceTaker) -> dict:
 
 
 def service_taker_account_balance(db: Session, client: ServiceTaker) -> float:
-    return service_taker_statement(db, client)["account_balance_due"]
+    def rows(model):
+        return db.query(model).filter(model.service_taker_id == client.id, model.tenant_id == client.tenant_id).all()
+
+    manufacturing = rows(ServiceTakerManufacturingOrder)
+    charges = sum(manufacturing_quote_total(o) + float(o.shipping_cost or 0)
+                  for o in manufacturing if o.status not in {"Cancelled", "Rejected"})
+    charges += sum(order_total(o) for o in rows(ServiceTakerOrder) if o.status != "Cancelled")
+    charges += sum(float(o.shipping_cost or 0) for o in rows(ServiceTakerShippingRequest) if o.status != "Cancelled")
+    paid = sum(manufacturing_paid_total(o) for o in manufacturing)
+    return max(0.0, round(charges - paid, 2))
 
 
 def client_response(db: Session, client: ServiceTaker) -> dict:
