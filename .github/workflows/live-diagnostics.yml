@@ -1,0 +1,104 @@
+name: Temporary live diagnostics
+on:
+  push:
+    branches:
+      - codex/cross-tenant-order-forwarding-20261028
+    paths:
+      - '.github/workflows/live-diagnostics.yml'
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    runs-on: self-hosted
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read-only VPS, frontend, API, and database checks
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Continue'
+          Write-Output "DIAGNOSTIC_UTC=$([DateTime]::UtcNow.ToString('o'))"
+
+          function Test-DnsRecord([string]$HostName) {
+            try {
+              $records = @(Resolve-DnsName -Name $HostName -ErrorAction Stop)
+              $addresses = @($records | Where-Object { $_.IPAddress } | ForEach-Object { $_.IPAddress } | Select-Object -Unique)
+              $aliases = @($records | Where-Object { $_.NameHost } | ForEach-Object { $_.NameHost } | Select-Object -Unique)
+              Write-Output "DNS $HostName OK addresses=$($addresses -join ',') aliases=$($aliases -join ',')"
+            } catch {
+              Write-Output "DNS $HostName FAILED type=$($_.Exception.GetType().Name)"
+            }
+          }
+
+          function Test-HttpEndpoint([string]$Label, [string]$Url) {
+            $timer = [Diagnostics.Stopwatch]::StartNew()
+            try {
+              $response = Invoke-WebRequest -Uri $Url -UseBasicParsing -TimeoutSec 15 -MaximumRedirection 5
+              $timer.Stop()
+              Write-Output "HTTP $Label status=$([int]$response.StatusCode) elapsed_ms=$($timer.ElapsedMilliseconds)"
+            } catch {
+              $timer.Stop()
+              $status = $null
+              try { if ($_.Exception.Response) { $status = [int]$_.Exception.Response.StatusCode } } catch {}
+              if ($status) {
+                Write-Output "HTTP $Label status=$status elapsed_ms=$($timer.ElapsedMilliseconds)"
+              } else {
+                Write-Output "HTTP $Label FAILED type=$($_.Exception.GetType().Name) elapsed_ms=$($timer.ElapsedMilliseconds)"
+              }
+            }
+          }
+
+          Test-DnsRecord 'app.hisbenew.com'
+          Test-DnsRecord 'api.hisbenew.com'
+          Test-HttpEndpoint 'frontend_root' 'https://app.hisbenew.com/'
+          Test-HttpEndpoint 'frontend_login' 'https://app.hisbenew.com/login'
+          Test-HttpEndpoint 'public_api_health' 'https://api.hisbenew.com/health'
+          Test-HttpEndpoint 'local_api_health' 'http://127.0.0.1:8000/health'
+
+          $caddy = Get-Service -Name 'Caddy' -ErrorAction SilentlyContinue
+          if ($caddy) { Write-Output "SERVICE Caddy status=$($caddy.Status) start=$($caddy.StartType)" }
+          else { Write-Output 'SERVICE Caddy NOT_FOUND' }
+
+          $listeners = @(Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue)
+          Write-Output "API_LISTENER_COUNT=$($listeners.Count)"
+          foreach ($listener in $listeners) {
+            $proc = Get-CimInstance Win32_Process -Filter "ProcessId=$($listener.OwningProcess)"
+            $parent = Get-CimInstance Win32_Process -Filter "ProcessId=$($proc.ParentProcessId)"
+            $expectedPython = [regex]::Escape('C:\HisbenewERP\backend\.venv\Scripts\python.exe')
+            $isUvicorn = [bool]($proc.CommandLine -match 'uvicorn\s+app\.main:app')
+            $isExpectedPython = [bool]($proc.CommandLine -match $expectedPython -or $parent.CommandLine -match $expectedPython)
+            Write-Output "API_PROCESS pid=$($proc.ProcessId) executable_known=$([bool]$proc.ExecutablePath) uvicorn_command=$isUvicorn expected_python=$isExpectedPython"
+          }
+
+          $os = Get-CimInstance Win32_OperatingSystem
+          $freeMb = [math]::Round($os.FreePhysicalMemory / 1024)
+          $totalMb = [math]::Round($os.TotalVisibleMemorySize / 1024)
+          $disk = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='C:'"
+          if ($disk) { Write-Output "VPS_RESOURCES memory_free_mb=$freeMb memory_total_mb=$totalMb disk_free_gb=$([math]::Round($disk.FreeSpace / 1GB, 2)) disk_size_gb=$([math]::Round($disk.Size / 1GB, 2))" }
+
+          $backend = 'C:\HisbenewERP\backend'
+          $python = Join-Path $backend '.venv\Scripts\python.exe'
+          if (Test-Path -LiteralPath $python) {
+            Push-Location $backend
+            try {
+              $dbProbe = @'
+          from sqlalchemy import text
+          from app.database import engine
+          try:
+              with engine.connect() as connection:
+                  result = connection.execute(text("SELECT 1")).scalar_one()
+              print("DATABASE_QUERY_OK" if result == 1 else "DATABASE_QUERY_BAD_RESULT")
+          except Exception as exc:
+              print("DATABASE_QUERY_FAILED type=" + type(exc).__name__)
+              raise SystemExit(2)
+          '@
+              $dbOutput = & $python -c $dbProbe 2>$null
+              $dbExit = $LASTEXITCODE
+              foreach ($line in $dbOutput) { if ($line -match '^DATABASE_QUERY_') { Write-Output $line } }
+              Write-Output "DATABASE_PROBE_EXIT=$dbExit"
+            } finally { Pop-Location }
+          } else {
+            Write-Output 'DATABASE_QUERY_SKIPPED expected_python_missing'
+          }
+
+          Write-Output 'DIAGNOSTICS_COMPLETE'
