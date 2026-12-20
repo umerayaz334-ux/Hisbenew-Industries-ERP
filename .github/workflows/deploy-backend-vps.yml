@@ -144,3 +144,5 @@ jobs:
             & $python $script
             if ($LASTEXITCODE -ne 0) { throw 'Forwarding setup did not complete; review inspection output.' }
           } finally { Pop-Location }
+
+# Shipping-label backend deployment: process identity is logged before any listener restart.
