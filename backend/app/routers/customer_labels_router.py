@@ -32,6 +32,7 @@ class SlotUpdate(BaseModel):
     city_state: str | None = Field(default=None, max_length=160)
     zip_code: str | None = Field(default=None, max_length=30)
     address_check: str | None = Field(default=None, max_length=240)
+    notes: str | None = Field(default=None, max_length=1000)
 
 class ImportRow(SlotUpdate):
     number: int = Field(ge=1)
@@ -130,6 +131,20 @@ def access_batch(connection, request: Request):
 def slot_number(number: int):
     if number < 1:
         raise HTTPException(404, "Invalid label number.")
+
+
+def actor_name(request: Request) -> str:
+    actor = request.headers.get("X-Label-User", "").strip()
+    if not actor or len(actor) > 80:
+        raise HTTPException(400, "Enter your name before editing this shipping list.")
+    return actor
+
+
+def audit(connection, batch_id, actor, action, row_number=None, field=None, old_value=None, new_value=None):
+    connection.execute(
+        "INSERT INTO label_audit(batch_id,actor,action,row_number,field,old_value,new_value,created) VALUES(?,?,?,?,?,?,?,?)",
+        (batch_id, actor, action, row_number, field, old_value, new_value, datetime.now(timezone.utc).isoformat())
+    )
 
 
 def slots(connection, batch_id):
@@ -283,13 +298,29 @@ def read_batch(request: Request, response: Response):
         return {"title": batch["title"], "slots": slots(connection, batch["id"])}
 
 
+@router.get("/public-labels/history")
+def label_history(request: Request, response: Response, actor: str = ""):
+    response.headers.update(PRIVATE)
+    with db() as connection:
+        batch_id = access_batch(connection, request)["id"]
+        query = "SELECT actor,action,row_number,field,old_value,new_value,created FROM label_audit WHERE batch_id=?"
+        args = [batch_id]
+        if actor.strip():
+            query += " AND lower(actor)=lower(?)"
+            args.append(actor.strip())
+        query += " ORDER BY id DESC LIMIT 500"
+        return {"entries": [dict(row) for row in connection.execute(query, args).fetchall()]}
+
+
 @router.post("/public-labels/rows")
 def add_row(request: Request, response: Response):
     response.headers.update(PRIVATE)
     with db() as connection:
         batch_id = access_batch(connection, request)["id"]
+        actor = actor_name(request)
         number = connection.execute("SELECT COALESCE(MAX(number),0)+1 FROM slots WHERE batch_id=?", (batch_id,)).fetchone()[0]
         connection.execute("INSERT INTO slots(batch_id,number) VALUES(?,?)", (batch_id, number))
+        audit(connection, batch_id, actor, "row_added", number, None, None, "Row " + str(number))
         return {"number": number}
 
 @router.delete("/public-labels/slots/{number}")
@@ -298,7 +329,9 @@ def delete_row(number: int, request: Request, response: Response):
     slot_number(number)
     with db() as connection:
         batch_id = access_batch(connection, request)["id"]
+        actor = actor_name(request)
         connection.execute("DELETE FROM slots WHERE batch_id=? AND number=?", (batch_id, number))
+        audit(connection, batch_id, actor, "row_deleted", number, None, "Existing row", "Deleted")
         return {"deleted": True}
 @router.patch("/public-labels/slots/{number}")
 def update_slot(number: int, payload: SlotUpdate, request: Request, response: Response):
@@ -306,11 +339,18 @@ def update_slot(number: int, payload: SlotUpdate, request: Request, response: Re
     slot_number(number)
     with db() as connection:
         batch = access_batch(connection, request)
+        actor = actor_name(request)
         values = payload.model_dump(exclude_unset=True, exclude_none=True)
         if values:
+            previous = connection.execute("SELECT * FROM slots WHERE batch_id=? AND number=?", (batch["id"], number)).fetchone()
             columns = ", ".join(f"{field}=?" for field in values)
             connection.execute(f"UPDATE slots SET {columns} WHERE batch_id=? AND number=?",
                                (*[value.strip() for value in values.values()], batch["id"], number))
+            for field, value in values.items():
+                old = previous[field] if previous else ""
+                new = value.strip()
+                if str(old or "") != str(new or ""):
+                    audit(connection, batch["id"], actor, "field_updated", number, field, old, new)
         return next((row for row in slots(connection, batch["id"]) if row["number"] == number), {"number": number})
 
 
@@ -338,7 +378,7 @@ async def upload_pdf(number: int, request: Request, response: Response, only_mis
         access_batch(connection, request)
         cursor = connection.execute("INSERT INTO slots(batch_id,number,pdf,filename) VALUES(?,?,?,?) ON CONFLICT(batch_id,number) DO UPDATE SET pdf=CASE WHEN ? THEN COALESCE(slots.pdf,excluded.pdf) ELSE excluded.pdf END, filename=CASE WHEN ? AND slots.pdf IS NOT NULL THEN slots.filename ELSE excluded.filename END",
           (batch_id, number, bytes(content), filename, int(only_missing), int(only_missing)))
-        row = connection.execute("SELECT number,name,company,address,city_state,zip_code,address_check,courier,filename,pdf IS NOT NULL AS uploaded FROM slots WHERE batch_id=? AND number=?", (batch_id,number)).fetchone()
+        row = connection.execute("SELECT number,name,company,address,city_state,zip_code,address_check,courier,notes,filename,pdf IS NOT NULL AS uploaded FROM slots WHERE batch_id=? AND number=?", (batch_id,number)).fetchone()
         return {**dict(row), "skipped": bool(only_missing and cursor.rowcount == 0)}
 
 
