@@ -65,9 +65,10 @@ def db():
           CREATE TABLE IF NOT EXISTS slots (
             batch_id TEXT NOT NULL REFERENCES batches(id) ON DELETE CASCADE,
             number INTEGER NOT NULL,
-            name TEXT NOT NULL DEFAULT '', address TEXT NOT NULL DEFAULT '',
-            courier TEXT NOT NULL DEFAULT '', pdf BLOB, filename TEXT,
-            courier TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', pdf BLOB, filename TEXT,
+            name TEXT NOT NULL DEFAULT '', company TEXT NOT NULL DEFAULT '',
+            address TEXT NOT NULL DEFAULT '', city_state TEXT NOT NULL DEFAULT '', zip_code TEXT NOT NULL DEFAULT '',
+            address_check TEXT NOT NULL DEFAULT '', courier TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '',
+            pdf BLOB, filename TEXT, PRIMARY KEY(batch_id, number)
           );
         """)
         sql_row = connection.execute("SELECT sql FROM sqlite_master WHERE type=? AND name=?", ("table", "slots")).fetchone()
