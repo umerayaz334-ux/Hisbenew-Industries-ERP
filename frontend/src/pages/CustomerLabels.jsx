@@ -4,6 +4,31 @@ import { getAccessToken } from "../api/auth";
 import "./CustomerLabels.css";
 
 const carriers = ["UPS", "USPS", "FedEx", "DHL", "Royal Mail", "Other"];
+const columns = [
+  ["name", "Customer name", 160], ["company", "Company / note", 240],
+  ["address", "Street address", 600], ["city_state", "City & state", 160],
+  ["zip_code", "ZIP code", 30], ["address_check", "Address check", 240],
+];
+function parseExcelPaste(text) {
+  const lines = text.replace(/\r/g, "").split("\n").filter(line => line.trim());
+  const aliases = { "no.": "number", no: "number", number: "number", "customer name": "name", name: "name", "company / note": "company", company: "company", "street address": "address", address: "address", "city & state": "city_state", "city/state": "city_state", "zip code": "zip_code", zip: "zip_code", "address check": "address_check", courier: "courier" };
+  let index = lines.findIndex(line => line.split("\t").some(cell => aliases[cell.trim().toLowerCase()] === "number") && line.split("\t").some(cell => aliases[cell.trim().toLowerCase()] === "name"));
+  if (index < 0) throw new Error("Include the Excel header row (No. and Customer name).");
+  const fields = lines[index].split("\t").map(cell => aliases[cell.trim().toLowerCase()]);
+  const rows = [];
+  for (const line of lines.slice(index + 1)) {
+    const cells = line.split("\t");
+    const raw = cells[fields.indexOf("number")]?.trim();
+    if (!raw) continue;
+    if (!/^\d{1,2}$/.test(raw) || Number(raw) < 1 || Number(raw) > 50) throw new Error("Use row numbers 01–50.");
+    const row = {number: Number(raw)};
+    fields.forEach((field, i) => { if (field && field !== "number") row[field] = (cells[i] || "").trim(); });
+    if (rows.some(r => r.number === row.number)) throw new Error("Duplicate row number " + raw);
+    rows.push(row);
+  }
+  if (!rows.length) throw new Error("No numbered customers found.");
+  return rows;
+}
 const numberText = (n) => String(n).padStart(2, "0");
 const getToken = () => new URLSearchParams(location.hash.slice(1)).get("batch") || "";
 const linkFor = (token) => location.origin + "/labels#batch=" + token;
@@ -33,6 +58,12 @@ export default function CustomerLabels() {
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState(null);
   const bulkInput = useRef(null);
+  const excelInput = useRef(null);
+  const pendingSaves = useRef(new Set());
+  const dragSource = useRef(null);
+  const [dragOver, setDragOver] = useState(null);
+  const [pasteOpen, setPasteOpen] = useState(false);
+  const [pasteText, setPasteText] = useState("");
   const erpToken = getAccessToken();
 
   useEffect(() => {
@@ -55,7 +86,10 @@ export default function CustomerLabels() {
           if (active) setBatch(data);
         } else if (erpToken) {
           const data = await (await request("/label-batches", erpToken, {}, true)).json();
-          if (active) setLists(data);
+          if (active) {
+            setLists(data);
+            if (data.length === 1 && !new URLSearchParams(location.search).has("view")) location.hash = "batch=" + data[0].token;
+          }
         }
       } catch (e) { if (active) setError(e.message); }
       finally { if (active) setLoading(false); }
@@ -73,14 +107,29 @@ export default function CustomerLabels() {
     catch (e) { fail(e); }
   };
   const create = async (event) => {
-    event.preventDefault();
+    event?.preventDefault();
     setBusy(true);
     try {
       const data = await (await request("/label-batches", erpToken, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: title.trim() }),
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: title.trim(), rows: pasteOpen ? parseExcelPaste(pasteText) : [] }),
       }, true)).json();
-      setTitle("");
+      setTitle(""); setPasteOpen(false); setPasteText("");
       location.hash = "batch=" + data.token;
+    } catch (e) { fail(e); }
+    finally { setBusy(false); }
+  };
+  const importExcel = async (event) => {
+    const file = event.target.files[0];
+    event.target.value = "";
+    if (!file) return;
+    setBusy(true);
+    try {
+      const form = new FormData();
+      form.append("title", title.trim() || file.name.replace(/\.xlsx$/i,"").replace(/_/g," "));
+      form.append("workbook", file);
+      const data = await (await request("/label-batches/import", erpToken, {method: "POST", body: form}, true)).json();
+      location.hash = "batch=" + data.token;
+      setTitle("");
     } catch (e) { fail(e); }
     finally { setBusy(false); }
   };
@@ -92,12 +141,26 @@ export default function CustomerLabels() {
     ...current, slots: current.slots.map((row) => row.number === number ? { ...row, ...values } : row),
   }));
   const save = async (number, field, value) => {
-    try {
-      await request("/public-labels/slots/" + number, token, {
+    const work = request("/public-labels/slots/" + number, token, {
         method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ [field]: value }),
       });
-      notify("Changes saved.");
+    pendingSaves.current.add(work);
+    try { await work; notify("Changes saved."); }
+    catch (e) { fail(e); }
+    finally { pendingSaves.current.delete(work); }
+  };
+  const move = async (source, target) => {
+    if (busy || source === target || target < 1 || target > 50) return;
+    setBusy(true);
+    try {
+      await Promise.all([...pendingSaves.current]);
+      const data = await (await request("/public-labels/move", token, {
+        method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({source,target})
+      })).json();
+      setBatch(current => ({...current,slots:data.slots}));
+      notify("Row " + numberText(source) + " moved to " + numberText(target) + ". PDF and customer details moved together.");
     } catch (e) { fail(e); }
+    finally { setBusy(false); setDragOver(null); dragSource.current = null; }
   };
   const uploadOne = async (number, file) => {
     if (!file || !/\.pdf$/i.test(file.name)) throw new Error("Choose a PDF file.");
@@ -155,18 +218,19 @@ export default function CustomerLabels() {
     } catch (e) { fail(e); }
   };
   const rows = batch?.slots || [];
+  const canMove = !busy && carrier === "All" && status === "All" && !search;
   const uploaded = rows.filter(row => row.uploaded).length;
   const visible = rows.filter(row =>
     (carrier === "All" || row.courier === carrier) &&
     (status === "All" || (status === "Uploaded" ? row.uploaded : !row.uploaded)) &&
-    (!search || [numberText(row.number), row.name, row.address, row.courier].some(v => v.toLowerCase().includes(search.toLowerCase())))
+    (!search || [numberText(row.number), ...columns.map(([key]) => row[key]), row.courier].some(v => String(v || "").toLowerCase().includes(search.toLowerCase())))
   );
 
   return <div className="cl-page">
     <header className="cl-header">
       <a href="/labels" className="cl-brand"><span className="cl-mark">H</span><span>HISBENEW <small>INDUSTRIES</small></span></a>
       <div className="cl-header-actions">
-        {token && erpToken && <a className="cl-button cl-light" href="/labels">Batch lists</a>}
+        {token && erpToken && <a className="cl-button cl-light" href="/labels?view=lists">Batch lists</a>}
         {batch && <>
           <button className="cl-button cl-light" onClick={() => copy()}>Copy customer link</button>
           <button className="cl-button cl-primary" disabled={busy} onClick={() => bulkInput.current.click()}>↑ Bulk upload PDFs</button>
@@ -176,8 +240,8 @@ export default function CustomerLabels() {
     </header>
     <main className="cl-main">
       <div className="cl-title">
-        <div><div className="cl-eyebrow">SHIPPING LABELS</div><h1>{batch ? batch.title : "Label workspace"}</h1>
-          <p>{batch ? "Upload and manage numbered shipping labels in this shared list." : "Create a list for each customer and share its private upload link."}</p></div>
+        <div><h1>{batch ? batch.title : "Label workspace"}</h1>
+          <p>{batch ? "Edit cells directly. Hover over a row number to rearrange it." : "Create a list for each customer and share its private upload link."}</p></div>
         {batch && <div className="cl-progress"><strong>{uploaded}<span> / 50</span></strong><div>PDFs uploaded</div><div className="cl-track"><i style={{width: (uploaded / 50 * 100) + "%"}}/></div></div>}
       </div>
       {error && <div role="alert" className="cl-message cl-error">{error}</div>}
@@ -189,7 +253,11 @@ export default function CustomerLabels() {
             <form onSubmit={create} className="cl-create">
               <input aria-label="Batch name" placeholder="Customer or shipment name" value={title} onChange={e => setTitle(e.target.value)} required maxLength={120}/>
               <button className="cl-button cl-primary" disabled={busy || !title.trim()}>+ Create 50-label list</button>
+              <button type="button" className="cl-button cl-light" disabled={busy} onClick={() => excelInput.current.click()}>Import Excel (.xlsx)</button>
+              <input hidden type="file" accept=".xlsx" ref={excelInput} onChange={importExcel}/>
+              <button type="button" className="cl-button cl-light" disabled={busy} onClick={() => {setPasteOpen(true); if (!title) setTitle("Customer Shipping List");}}>Paste Excel rows</button>
             </form>
+            {pasteOpen && <div className="cl-import"><label htmlFor="cl-paste">Paste customer rows copied from Excel (including headers)</label><textarea id="cl-paste" value={pasteText} onChange={e => setPasteText(e.target.value)} rows={8} placeholder={"No.\tCustomer name\tCompany / note\tStreet address\tCity & state\tZIP code\tAddress check"}/><div className="cl-actions"><button className="cl-button cl-primary" onClick={create} disabled={busy || !title.trim() || !pasteText.trim()}>Import customer list</button><button className="cl-button cl-light" onClick={() => setPasteOpen(false)}>Cancel</button></div></div>}
             {lists.length ? lists.map(list => <div className="cl-batch" key={list.id}>
               <div><strong>{list.title}</strong><small>{list.uploaded}/50 PDFs uploaded</small></div>
               <a className="cl-button cl-light" href={"#batch=" + list.token}>Open list</a>
@@ -205,19 +273,25 @@ export default function CustomerLabels() {
           </div>
           <div className="cl-filters"><span>Courier</span>{["All", ...carriers, ""].map(c => <button className={carrier===c ? "selected" : ""} key={c || "unassigned"} onClick={() => setCarrier(c)}>{c || "Unassigned"}</button>)}</div>
           <div className="cl-table-wrap">
-            <table className="cl-table"><thead><tr><th>No.</th><th>Customer name</th><th>Address</th><th>Courier</th><th>Label PDF</th><th>Actions</th></tr></thead>
-              <tbody>{visible.map(row => <tr key={row.number}>
-                <td><span className="cl-number">{numberText(row.number)}</span></td>
-                <td><input value={row.name} maxLength={160} aria-label={"Name " + numberText(row.number)} placeholder="Customer name" onChange={e => change(row.number, {name: e.target.value})} onBlur={e => save(row.number, "name", e.target.value)}/></td>
-                <td><textarea value={row.address} maxLength={600} aria-label={"Address " + numberText(row.number)} placeholder="Shipping address" rows={2} onChange={e => change(row.number, {address: e.target.value})} onBlur={e => save(row.number, "address", e.target.value)}/></td>
-                <td><select value={row.courier} aria-label={"Courier " + numberText(row.number)} onChange={e => { change(row.number, {courier: e.target.value}); save(row.number, "courier", e.target.value); }}><option value="">Select courier</option>{carriers.map(c => <option key={c}>{c}</option>)}</select></td>
-                <td><div className={row.uploaded ? "cl-file cl-ready" : "cl-file"}>{row.uploaded ? "✓ " + row.filename : "No PDF"}</div><label className={"cl-upload " + (busy ? "cl-disabled" : "")}>{row.uploaded ? "Replace" : "+ Upload PDF"}<input type="file" hidden accept=".pdf,application/pdf" disabled={busy} onChange={e => uploadSingle(row,e)}/></label></td>
-                <td><div className="cl-actions"><button className="cl-button cl-light" disabled={!row.uploaded} onClick={() => openPdf(row,false)}>Preview</button><button className="cl-button cl-light" disabled={!row.uploaded} onClick={() => openPdf(row,true)}>↓ Download</button></div></td>
+            <table className="cl-table cl-grid"><thead>
+              <tr className="cl-letters"><th></th>{["A","B","C","D","E","F","G","H","I"].map(letter => <th key={letter}>{letter}</th>)}</tr>
+              <tr><th>No.</th>{columns.map(([key,label]) => <th key={key}>{label}</th>)}<th>Courier</th><th>Label PDF</th><th>Actions</th></tr>
+            </thead>
+              <tbody>{visible.map(row => <tr key={row.number} className={dragOver===row.number ? "cl-drop-target" : ""} onDragOver={e => {if(canMove && dragSource.current !== null){e.preventDefault();setDragOver(row.number);}}} onDrop={e => {e.preventDefault(); if(canMove && dragSource.current !== null) move(dragSource.current,row.number);}}>
+                <td className="cl-row-number"><div className="cl-row-controls"><span className="cl-number">{numberText(row.number)}</span><div className="cl-reorder">
+                  <button type="button" title="Drag to rearrange" aria-label={"Drag row " + numberText(row.number)} draggable={canMove} disabled={!canMove} onDragStart={e => {dragSource.current=row.number; e.dataTransfer.setData("text/plain",String(row.number)); e.dataTransfer.effectAllowed="move";}} onDragEnd={() => {dragSource.current=null;setDragOver(null);}}>⋮⋮</button>
+                  <button type="button" title="Move up" aria-label={"Move row " + numberText(row.number) + " up"} disabled={!canMove || row.number===1} onClick={() => move(row.number,row.number-1)}>↑</button>
+                  <button type="button" title="Move down" aria-label={"Move row " + numberText(row.number) + " down"} disabled={!canMove || row.number===50} onClick={() => move(row.number,row.number+1)}>↓</button>
+                </div></div></td>
+                {columns.map(([key,label,max]) => <td key={key} className={"cl-cell cl-cell-" + key}><input value={row[key] || ""} maxLength={max} aria-label={label+" "+numberText(row.number)} onChange={e => change(row.number,{[key]:e.target.value})} onFocus={e => {e.target.dataset.original=e.target.value;}} onBlur={e => {if(e.target.dataset.original!==e.target.value) save(row.number,key,e.target.value);}}/></td>)}
+                <td className="cl-cell"><select value={row.courier} aria-label={"Courier " + numberText(row.number)} onChange={e => { change(row.number, {courier: e.target.value}); save(row.number, "courier", e.target.value); }}><option value="">Select</option>{carriers.map(c => <option key={c}>{c}</option>)}</select></td>
+                <td className="cl-file-cell"><div className={row.uploaded ? "cl-file cl-ready" : "cl-file"}>{row.uploaded ? "✓ " + row.filename : "No PDF"}</div><label className={"cl-upload " + (busy ? "cl-disabled" : "")}>{row.uploaded ? "Replace" : "+ Upload"}<input type="file" hidden accept=".pdf,application/pdf" disabled={busy} onChange={e => uploadSingle(row,e)}/></label></td>
+                <td><div className="cl-actions"><button className="cl-button cl-light" disabled={!row.uploaded} onClick={() => openPdf(row,false)}>Preview</button><button className="cl-button cl-light" disabled={!row.uploaded} onClick={() => openPdf(row,true)}>Download</button></div></td>
               </tr>)}</tbody>
             </table>
             {!visible.length && <div className="cl-empty">No labels match these filters.</div>}
           </div>
-          <div className="cl-footer">Showing {visible.length} of 50 labels <span>Bulk upload: name files 01.pdf through 50.pdf (10 MB max per PDF).</span></div>
+          <div className="cl-footer">Showing {visible.length} of 50 rows <span>{canMove ? "Hover row number to drag or use arrows." : "Clear filters to rearrange rows."} · Bulk PDFs: 01.pdf–50.pdf</span></div>
         </section>
       </> : <div className="cl-card cl-empty"><h2>Batch unavailable</h2><p>Ask Hisbenew for a valid customer link.</p><a className="cl-button cl-light" href="/labels">Back to label workspace</a></div>}
     </main>
@@ -227,5 +301,4 @@ export default function CustomerLabels() {
     </section></div>}
   </div>;
 }
-
 

@@ -7,6 +7,7 @@ from unittest.mock import patch
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 from pypdf import PdfWriter
+from openpyxl import Workbook
 
 from app.routers import customer_labels_router as labels
 
@@ -59,6 +60,33 @@ class CustomerLabelsTest(unittest.TestCase):
             self.assertEqual(client.get("/public-labels/slots/1/pdf").status_code, 404)
             self.assertEqual(client.get("/public-labels/batch", headers=other_share).json()["slots"][0]["name"], "")
             self.assertEqual(client.get("/public-labels/batch", headers=share).json()["slots"][0]["uploaded"], 1)
+            book = Workbook()
+            sheet = book.active
+            sheet.title = "Dispatch List"
+            sheet.append(["Dispatch List"])
+            sheet.append(["No.", "Customer name", "Company / note", "Street address", "City & state", "ZIP code", "Address check"])
+            sheet.append([1, "Sample A", "Example Co", "10 Sample Street", "Example RI", "02852", ""])
+            sheet.append([2, "Sample B", "", "20 Sample Street", "Example GA", 30066, ""])
+            xlsx = io.BytesIO()
+            book.save(xlsx)
+            imported = client.post("/label-batches/import", data={"title":"Dispatch"}, files={"workbook":("sample.xlsx",xlsx.getvalue(),"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")}, headers=staff)
+            self.assertEqual(imported.status_code, 201)
+            imported_header = {"X-Label-Token": imported.json()["token"]}
+            imported_rows = client.get("/public-labels/batch", headers=imported_header).json()["slots"]
+            self.assertEqual(len(imported_rows), 50)
+            self.assertEqual(imported_rows[0]["zip_code"], "02852")
+            self.assertEqual(imported_rows[0]["company"], "Example Co")
+            self.assertEqual(client.put("/public-labels/slots/1/pdf", content=pdf, headers={**imported_header,"Content-Type":"application/pdf"}).status_code, 200)
+            moved = client.post("/public-labels/move", json={"source":1,"target":3}, headers=imported_header)
+            self.assertEqual(moved.status_code, 200)
+            self.assertEqual(moved.json()["slots"][0]["name"], "Sample B")
+            self.assertEqual(moved.json()["slots"][2]["name"], "Sample A")
+            self.assertEqual(moved.json()["slots"][2]["filename"], "03.pdf")
+            self.assertEqual(client.get("/public-labels/slots/3/pdf", headers=imported_header).content, pdf)
+            self.assertEqual(client.get("/public-labels/slots/1/pdf", headers=imported_header).status_code, 404)
+            back = client.post("/public-labels/move", json={"source":3,"target":1}, headers=imported_header)
+            self.assertEqual(back.json()["slots"][0]["name"], "Sample A")
+            self.assertEqual(client.get("/public-labels/slots/1/pdf", headers=imported_header).content, pdf)
 
 
 if __name__ == "__main__":

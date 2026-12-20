@@ -6,10 +6,12 @@ import secrets
 import sqlite3
 from contextlib import closing, contextmanager
 from datetime import datetime, timezone
-from pathlib import Path
+from io import BytesIO
+from zipfile import ZipFile
+from openpyxl import load_workbook
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, HTTPException, Request, Response, UploadFile, File, Form
 from pydantic import BaseModel, Field
 
 from ..config import APP_DATA_DIR, SECRET_KEY
@@ -22,14 +24,30 @@ PRIVATE = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
 Courier = Literal["", "UPS", "USPS", "FedEx", "DHL", "Royal Mail", "Other"]
 
 
-class BatchCreate(BaseModel):
-    title: str = Field(min_length=1, max_length=120)
-
-
 class SlotUpdate(BaseModel):
     name: str | None = Field(default=None, max_length=160)
     address: str | None = Field(default=None, max_length=600)
     courier: Courier | None = None
+    company: str | None = Field(default=None, max_length=240)
+    city_state: str | None = Field(default=None, max_length=160)
+    zip_code: str | None = Field(default=None, max_length=30)
+    address_check: str | None = Field(default=None, max_length=240)
+
+class ImportRow(SlotUpdate):
+    number: int = Field(ge=1, le=50)
+
+
+class BatchCreate(BaseModel):
+    title: str = Field(min_length=1, max_length=120)
+    rows: list[ImportRow] = Field(default_factory=list, max_length=50)
+
+
+class SlotMove(BaseModel):
+    source: int = Field(ge=1, le=50)
+    target: int = Field(ge=1, le=50)
+
+
+EXTRA_FIELDS = ("company", "city_state", "zip_code", "address_check")
 
 
 @contextmanager
@@ -51,6 +69,14 @@ def db():
             PRIMARY KEY(batch_id, number)
           );
         """)
+        existing = {row["name"] for row in connection.execute("PRAGMA table_info(slots)")}
+        if set(EXTRA_FIELDS) - existing:
+            with connection:
+                connection.execute("BEGIN IMMEDIATE")
+                existing = {row["name"] for row in connection.execute("PRAGMA table_info(slots)")}
+                for field in EXTRA_FIELDS:
+                    if field not in existing:
+                        connection.execute(f"ALTER TABLE slots ADD COLUMN {field} TEXT NOT NULL DEFAULT ''")
         with connection:
             yield connection
 
@@ -91,7 +117,7 @@ def slot_number(number: int):
 
 def slots(connection, batch_id):
     rows = connection.execute(
-        """SELECT number,name,address,courier,filename,pdf IS NOT NULL AS uploaded
+        """SELECT number,name,company,address,city_state,zip_code,address_check,courier,filename,pdf IS NOT NULL AS uploaded
            FROM slots WHERE batch_id=? ORDER BY number""", (batch_id,)
     ).fetchall()
     return [dict(row) for row in rows]
@@ -118,14 +144,100 @@ def create_batch(payload: BatchCreate, request: Request, response: Response):
     title = payload.title.strip()
     if not title:
         raise HTTPException(422, "Enter a batch name.")
+    if len({row.number for row in payload.rows}) != len(payload.rows):
+        raise HTTPException(422, "Customer list contains duplicate row numbers.")
     batch_id = secrets.token_hex(16)
     with db() as connection:
         connection.execute("INSERT INTO batches(id,title,scope,created) VALUES(?,?,?,?)",
                            (batch_id, title, scope, datetime.now(timezone.utc).isoformat()))
         connection.executemany("INSERT INTO slots(batch_id,number) VALUES(?,?)",
                                [(batch_id, number) for number in range(1, 51)])
+        for row in payload.rows:
+            values = row.model_dump(exclude_none=True, exclude={"number"})
+            if values:
+                columns = ", ".join(f"{field}=?" for field in values)
+                connection.execute(f"UPDATE slots SET {columns} WHERE batch_id=? AND number=?",
+                                   (*[value.strip() for value in values.values()], batch_id, row.number))
     return {"id": batch_id, "title": title, "token": token_for(batch_id)}
 
+
+def rows_from_workbook(content: bytes):
+    # Limit both the upload and decompressed size before parsing arbitrary XLSX.
+    try:
+        with ZipFile(BytesIO(content)) as archive:
+            if sum(info.file_size for info in archive.infolist()) > 25 * 1024 * 1024:
+                raise ValueError("Workbook is too large.")
+        workbook = load_workbook(BytesIO(content), read_only=True, data_only=True)
+        try:
+            sheet = workbook["Dispatch List"] if "Dispatch List" in workbook.sheetnames else workbook.active
+            aliases = {
+                "no.": "number", "no": "number", "number": "number",
+                "customer name": "name", "name": "name", "company / note": "company",
+                "company": "company", "street address": "address", "address": "address",
+                "city & state": "city_state", "city/state": "city_state", "zip code": "zip_code",
+                "zip": "zip_code", "address check": "address_check", "courier": "courier",
+            }
+            mapping, result = None, []
+            for row in sheet.iter_rows(max_row=min(sheet.max_row or 1000, 1000), max_col=min(sheet.max_column or 30, 30)):
+                values = [str(cell.value).strip() if cell.value is not None else "" for cell in row]
+                if mapping is None:
+                    found = {aliases[v.lower()]: i for i, v in enumerate(values) if v.lower() in aliases}
+                    if "number" in found and "name" in found:
+                        mapping = found
+                    continue
+                if not values[mapping["number"]]:
+                    continue
+                if not values[mapping["number"]].isdigit():
+                    raise ValueError("Each customer needs a numbered row from 01 to 50.")
+                item = {"number": int(values[mapping["number"]])}
+                for field, index in mapping.items():
+                    if field == "number":
+                        continue
+                    value = values[index]
+                    if field == "zip_code" and value.isdigit() and len(value) < 5:
+                        value = value.zfill(5)
+                    item[field] = value
+                result.append(ImportRow(**item))
+            if not result:
+                raise ValueError("No numbered customer rows found. Include No. and Customer name headers.")
+            return result
+        finally:
+            workbook.close()
+    except Exception as exc:
+        raise HTTPException(422, f"Cannot import workbook: {exc}") from None
+
+
+@router.post("/label-batches/import", status_code=201)
+async def import_workbook(request: Request, response: Response, title: str = Form(...), workbook: UploadFile = File(...)):
+    get_scope(request)
+    content = await workbook.read(2 * 1024 * 1024 + 1)
+    if len(content) > 2 * 1024 * 1024 or not (workbook.filename or "").lower().endswith(".xlsx"):
+        raise HTTPException(422, "Select an Excel .xlsx workbook up to 2 MB.")
+    return create_batch(BatchCreate(title=title, rows=rows_from_workbook(content)), request, response)
+
+
+@router.post("/public-labels/move")
+def move_slot(payload: SlotMove, request: Request, response: Response):
+    response.headers.update(PRIVATE)
+    source, target = payload.source, payload.target
+    with db() as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        batch_id = access_batch(connection, request)["id"]
+        if source != target:
+            # Snapshot the affected rows in SQLite so PDFs and address fields move together.
+            low, high = sorted((source, target))
+            connection.execute("CREATE TEMP TABLE move_snapshot AS SELECT * FROM slots WHERE batch_id=? AND number BETWEEN ? AND ?",
+                               (batch_id, low, high))
+            step = 1 if source < target else -1
+            connection.execute("""
+                UPDATE slots AS s
+                SET (name,company,address,city_state,zip_code,address_check,courier,pdf,filename) =
+                    (SELECT name,company,address,city_state,zip_code,address_check,courier,pdf,
+                            CASE WHEN pdf IS NULL THEN NULL ELSE printf('%02d.pdf',s.number) END
+                     FROM move_snapshot WHERE number=CASE WHEN s.number=? THEN ? ELSE s.number+? END)
+                WHERE s.batch_id=? AND s.number BETWEEN ? AND ?
+            """, (target, source, step, batch_id, low, high))
+        return {"slots": slots(connection, batch_id)}
 
 @router.get("/public-labels/batch")
 def read_batch(request: Request, response: Response):
@@ -185,4 +297,3 @@ def get_pdf(number: int, request: Request):
             raise HTTPException(404, "No PDF uploaded for this label.")
         return Response(content=row["pdf"], media_type="application/pdf",
                         headers={**PRIVATE, "Content-Disposition": f'attachment; filename="{number:02d}.pdf"'})
-
