@@ -79,7 +79,7 @@ class CustomerLabelsTest(unittest.TestCase):
             self.assertEqual(result.headers["cache-control"], "no-store")
             self.assertEqual(client.get("/public-labels/slots/1/pdf", headers=other_share).status_code, 404)
             self.assertEqual(client.get("/public-labels/slots/1/pdf").status_code, 404)
-            self.assertEqual(client.get("/public-labels/batch", headers=other_share).json()["slots"][0]["name"], "")
+            self.assertEqual(client.get("/public-labels/batch", headers=other_share).json()["slots"], [])
             self.assertEqual(client.get("/public-labels/batch", headers=share).json()["slots"][0]["uploaded"], 1)
             book = Workbook()
             sheet = book.active
@@ -108,6 +108,9 @@ class CustomerLabelsTest(unittest.TestCase):
             back = client.post("/public-labels/move", json={"source":3,"target":1}, headers=imported_header)
             self.assertEqual(back.json()["slots"][0]["name"], "Sample A")
             self.assertEqual(client.get("/public-labels/slots/1/pdf", headers=imported_header).content, pdf)
+            removed = client.delete("/public-labels/slots/2", headers=imported_header)
+            self.assertEqual(removed.status_code, 200)
+            self.assertEqual([row["number"] for row in client.get("/public-labels/batch", headers=imported_header).json()["slots"]], [1])
 
 
 if __name__ == "__main__":
