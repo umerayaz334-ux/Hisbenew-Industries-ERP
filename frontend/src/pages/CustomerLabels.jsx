@@ -53,7 +53,8 @@ async function request(path, token, options = {}, staff = false) {
 }
 
 export default function CustomerLabels() {
-  const [token, setToken] = useState(getToken);
+  const [token, setToken] = useState(() => new URLSearchParams(location.hash.slice(1)).get("batch") || "");
+  const [isPublic, setIsPublic] = useState(false);
   const [batch, setBatch] = useState(null);
   const [lists, setLists] = useState([]);
   const [title, setTitle] = useState("");
@@ -77,9 +78,10 @@ export default function CustomerLabels() {
 
   useEffect(() => {
     document.title = "Shipping Labels | Hisbenew";
+    const robots = document.createElement("meta"); robots.name="robots"; robots.content="noindex,nofollow,noarchive"; document.head.appendChild(robots);
     const onHash = () => setToken(getToken());
     window.addEventListener("hashchange", onHash);
-    return () => window.removeEventListener("hashchange", onHash);
+    return () => { window.removeEventListener("hashchange", onHash); robots.remove(); };
   }, []);
   useEffect(() => {
     let active = true;
@@ -93,11 +95,19 @@ export default function CustomerLabels() {
         if (token) {
           const data = await (await request("/public-labels/batch", token)).json();
           if (active) { setBatch(data); remember(token); }
-        } else if (erpToken) {
+        } else { 
+          if (!new URLSearchParams(location.search).has("view")) {
+            const res = await fetch(API_BASE_URL + "/public-labels/default", { cache: "no-store" });
+            if (res.ok) { const data = await res.json(); if (active) { setIsPublic(true); setToken(data.token); } return; }
+            if (res.status !== 404) throw new Error("Unable to load the public shipping list.");
+            const recent = getToken(); if (recent) { if (active) setToken(recent); return; }
+          }
+          if (erpToken) {
           const data = await (await request("/label-batches", erpToken, {}, true)).json();
           if (active) {
             setLists(data);
             if (data.length === 1 && !new URLSearchParams(location.search).has("view")) setToken(data[0].token);
+          }
           }
         }
       } catch (e) { if (active) setError(e.message); }
@@ -142,9 +152,17 @@ export default function CustomerLabels() {
     } catch (e) { fail(e); }
     finally { setBusy(false); }
   };
+  const publish = async () => {
+    if (!window.confirm("Publish this list at app.hisbenew.com/labels? Anyone with that web address can see and edit this list and its PDFs.")) return;
+    setBusy(true);
+    try {
+      await request("/label-batches/publish-default", erpToken, {method:"POST",headers:{"X-Label-Token":token}}, true);
+      setIsPublic(true); notify("Published at app.hisbenew.com/labels. No sign-in required.");
+    } catch(e) { fail(e); } finally { setBusy(false); }
+  };
   const copy = async (value = token) => {
-    try { await navigator.clipboard.writeText(linkFor(value)); notify("Customer link copied. Anyone with this link can edit and download this batch."); }
-    catch { window.prompt("Copy this customer link:", linkFor(value)); }
+    try { await navigator.clipboard.writeText(isPublic && value===token ? location.origin + "/labels" : linkFor(value)); notify("Customer link copied. Anyone with this link can edit and download this batch."); }
+    catch { window.prompt("Copy this customer link:", isPublic && value===token ? location.origin + "/labels" : linkFor(value)); }
   };
   const openShared = (event) => {
     event.preventDefault();
@@ -178,13 +196,14 @@ export default function CustomerLabels() {
     } catch (e) { fail(e); }
     finally { setBusy(false); setDragOver(null); dragSource.current = null; }
   };
-  const uploadOne = async (number, file) => {
+  const uploadOne = async (number, file, onlyMissing = false) => {
     if (!file || !/\.pdf$/i.test(file.name)) throw new Error("Choose a PDF file.");
     if (file.size > 10 * 1024 * 1024) throw new Error(file.name + " exceeds the 10 MB limit.");
-    const data = await (await request("/public-labels/slots/" + number + "/pdf", token, {
+    const data = await (await request("/public-labels/slots/" + number + "/pdf" + (onlyMissing ? "?only_missing=true" : ""), token, {
       method: "PUT", headers: { "Content-Type": "application/pdf" }, body: file,
     })).json();
     change(number, { uploaded: data.uploaded, filename: data.filename });
+    return !data.skipped;
   };
   const uploadSingle = async (row, event) => {
     const file = event.target.files[0];
@@ -209,18 +228,25 @@ export default function CustomerLabels() {
       mapped.set(number, file);
     }
     if (issues.length) { fail(new Error(issues.join("; ") + ". No files uploaded; please correct the names.")); return; }
-    if ([...mapped.keys()].some(n => batch.slots[n - 1].uploaded) &&
-        !window.confirm("Some numbered labels already have PDFs. Replace those PDFs?")) return;
     setBusy(true);
-    let count = 0;
-    for (const [number, file] of mapped) {
-      setMessage("Uploading " + numberText(number) + " (" + (count + 1) + "/" + mapped.size + ")");
-      try { await uploadOne(number, file); count++; }
-      catch (e) { issues.push(numberText(number) + ": " + e.message); }
-    }
-    setBusy(false);
-    if (issues.length) fail(new Error(count + " uploaded. " + issues.join("; ")));
-    else notify(count + " labels uploaded successfully.");
+    let count = 0, skipped = 0;
+    try {
+      // Re-read current state so repeat uploads do not replace PDFs uploaded by someone else.
+      const current = await (await request("/public-labels/batch", token)).json();
+      setBatch(current);
+      let processed = 0;
+      for (const [number, file] of mapped) {
+        processed++;
+        if (current.slots[number - 1].uploaded) { skipped++; continue; }
+        setMessage("Processing label " + numberText(number) + " (" + processed + "/" + mapped.size + ")");
+        try { if (await uploadOne(number, file, true)) count++; else skipped++; }
+        catch (e) { issues.push(numberText(number) + ": " + e.message); }
+      }
+      const summary = count + " uploaded; " + skipped + " already uploaded (skipped).";
+      if (issues.length) fail(new Error(summary + " " + issues.join("; ")));
+      else notify(summary);
+    } catch (e) { fail(e); }
+    finally { setBusy(false); }
   };
   const openPdf = async (row, download) => {
     try {
@@ -250,9 +276,10 @@ export default function CustomerLabels() {
       <a href="/labels" className="cl-brand"><span className="cl-mark">H</span><span>Hisbenew <small>SHIPPING LABELS</small></span></a>
       <div className="cl-header-actions">
         {token && erpToken && <a className="cl-button cl-light" href="/labels?view=lists">Batch lists</a>}
+        {batch && erpToken && !isPublic && <button className="cl-button cl-light" onClick={publish} disabled={busy}>Publish main link</button>}
         {batch && <>
-          <button className="cl-button cl-light" onClick={() => copy()}>Copy share link</button>
-          <button className="cl-button cl-primary" disabled={busy} onClick={() => bulkInput.current.click()}> Bulk upload PDFs</button>
+          <button className="cl-button cl-light" onClick={() => copy()}>Copy link</button>
+          <button className="cl-button cl-primary" disabled={busy} onClick={() => bulkInput.current.click()}>Bulk upload PDFs</button>
           <input hidden ref={bulkInput} type="file" accept=".pdf,application/pdf" multiple onChange={uploadBulk}/>
         </>}
       </div>
@@ -260,18 +287,18 @@ export default function CustomerLabels() {
     <main className="cl-main">
       <div className="cl-title">
         <div><h1>{batch ? batch.title : "Shipping labels"}</h1>
-          <p>{batch ? "Manage recipients, assign couriers and upload shipping labels." : "Open a private shipping list or create a new customer batch."}</p></div>
-        {batch && <button className="cl-button cl-subtle" onClick={refresh} disabled={busy}>? Refresh</button>}
+          <p>{batch ? "Shipping labels and customer details" : "Open a private shipping list or create a new customer batch."}</p></div>
+        {batch && <button className="cl-button cl-subtle" onClick={refresh} disabled={busy}>Refresh</button>}
       </div>
       {batch && <div className="cl-stat-grid">
-        <div className="cl-stat"><span>Recipients</span><strong>{customerCount}<small> / 50</small></strong><div className="cl-stat-note">Customer rows</div></div>
+        <div className="cl-stat"><span>Recipients</span><strong>{customerCount}<small> / 50</small></strong></div>
         <div className="cl-stat"><span>Labels ready</span><strong className="cl-stat-ready">{uploaded}<small> / 50</small></strong><div className="cl-track"><i style={{width:(uploaded / 50 * 100) + "%"}}/></div></div>
-        <div className="cl-stat"><span>Awaiting PDF</span><strong>{50-uploaded}</strong><div className="cl-stat-note">Numbered slots</div></div>
-        <div className="cl-stat"><span>Courier assigned</span><strong>{assigned}<small> / 50</small></strong><div className="cl-stat-note">Ready for dispatch sorting</div></div>
+        <div className="cl-stat"><span>Awaiting PDF</span><strong>{50-uploaded}</strong></div>
+        <div className="cl-stat"><span>Courier assigned</span><strong>{assigned}<small> / 50</small></strong></div>
       </div>}
       {error && <div role="alert" className="cl-message cl-error">{error}</div>}
       {message && <div role="status" className="cl-message">{message}</div>}
-      {loading ? <div className="cl-card cl-empty">Loading labels.</div> : !token ? (
+      {loading ? <div className="cl-card cl-empty">Loading labels...</div> : !token ? (
         <section className="cl-card cl-list">
           {erpToken ? <>
             <h2>Customer batch lists</h2>
@@ -294,7 +321,7 @@ export default function CustomerLabels() {
         <section className="cl-card">
           <div className="cl-toolbar">
             <div className="cl-tabs" aria-label="Label status">{["All", "Uploaded", "Missing"].map(s => <button key={s} className={status===s ? "active" : ""} onClick={() => setStatus(s)}>{s === "All" ? "All labels" : s}<span>{s === "All" ? 50 : s === "Uploaded" ? uploaded : 50-uploaded}</span></button>)}</div>
-            <div className="cl-search"><input placeholder="Search number, name, address." aria-label="Search labels" value={search} onChange={e => setSearch(e.target.value)}/></div>
+            <div className="cl-search"><input placeholder="Search number, name, address..." aria-label="Search labels" value={search} onChange={e => setSearch(e.target.value)}/></div>
           </div>
           <div className="cl-filters"><span>Courier</span>{["All", ...carriers, ""].map(c => <button className={carrier===c ? "selected" : ""} key={c || "unassigned"} onClick={() => setCarrier(c)}>{c || "Unassigned"}</button>)}</div>
           <div className="cl-table-wrap">
@@ -303,20 +330,20 @@ export default function CustomerLabels() {
             </thead>
               <tbody>{visible.map(row => <tr key={row.number} className={dragOver===row.number ? "cl-drop-target" : ""} onDragOver={e => {if(canMove && dragSource.current !== null){e.preventDefault();setDragOver(row.number);}}} onDrop={e => {e.preventDefault(); if(canMove && dragSource.current !== null) move(dragSource.current,row.number);}}>
                 <td className="cl-row-number"><div className="cl-row-controls"><span className="cl-number">{numberText(row.number)}</span><div className="cl-reorder">
-                  <button type="button" title="Drag to rearrange" aria-label={"Drag row " + numberText(row.number)} draggable={canMove} disabled={!canMove} onDragStart={e => {dragSource.current=row.number; e.dataTransfer.setData("text/plain",String(row.number)); e.dataTransfer.effectAllowed="move";}} onDragEnd={() => {dragSource.current=null;setDragOver(null);}}>??</button>
-                  <button type="button" title="Move up" aria-label={"Move row " + numberText(row.number) + " up"} disabled={!canMove || row.number===1} onClick={() => move(row.number,row.number-1)}></button>
-                  <button type="button" title="Move down" aria-label={"Move row " + numberText(row.number) + " down"} disabled={!canMove || row.number===50} onClick={() => move(row.number,row.number+1)}></button>
+                  <button type="button" title="Drag to rearrange" aria-label={"Drag row " + numberText(row.number)} draggable={canMove} disabled={!canMove} onDragStart={e => {dragSource.current=row.number; e.dataTransfer.setData("text/plain",String(row.number)); e.dataTransfer.effectAllowed="move";}} onDragEnd={() => {dragSource.current=null;setDragOver(null);}}>&#8942;&#8942;</button>
+                  <button type="button" title="Move up" aria-label={"Move row " + numberText(row.number) + " up"} disabled={!canMove || row.number===1} onClick={() => move(row.number,row.number-1)}>&#8593;</button>
+                  <button type="button" title="Move down" aria-label={"Move row " + numberText(row.number) + " down"} disabled={!canMove || row.number===50} onClick={() => move(row.number,row.number+1)}>&#8595;</button>
                 </div></div></td>
                 <td className="cl-cell cl-recipient"><div className="cl-recipient-name">{editField(row,"name","Customer name",160,"Add customer")}</div>{editField(row,"company","Company / note",240,"Company / note")}</td>
-                <td className="cl-cell cl-address"><div>{editField(row,"address","Street address",600,"Street address")}</div><div className="cl-address-details">{editField(row,"city_state","City & state",160,"City & state")}{editField(row,"zip_code","ZIP code",30,"ZIP")}</div><div className="cl-address-check">{editField(row,"address_check","Address check",240,row.name ? "Address check" : "")}</div></td>
+                <td className="cl-cell cl-address"><div>{editField(row,"address","Street address",600,"Street address")}</div><div className="cl-address-details">{editField(row,"city_state","City & state",160,"City & state")}{editField(row,"zip_code","ZIP code",30,"ZIP")}<span className={"cl-address-check " + (row.address_check ? "cl-has-check" : "")}>{editField(row,"address_check","Address check",240,"Check")}</span></div></td>
                 <td className="cl-cell"><select value={row.courier} aria-label={"Courier " + numberText(row.number)} onChange={e => { change(row.number, {courier: e.target.value}); save(row.number, "courier", e.target.value); }}><option value="">Select</option>{carriers.map(c => <option key={c}>{c}</option>)}</select></td>
-                <td className="cl-file-cell"><div className={row.uploaded ? "cl-file cl-ready" : "cl-file"}>{row.uploaded ? "� " + row.filename : "No PDF"}</div><label className={"cl-upload " + (busy ? "cl-disabled" : "")}>{row.uploaded ? "Replace" : "+ Upload"}<input type="file" hidden accept=".pdf,application/pdf" disabled={busy} onChange={e => uploadSingle(row,e)}/></label></td>
+                <td className="cl-file-cell"><div className={row.uploaded ? "cl-file cl-ready" : "cl-file"}>{row.uploaded ? "\u2713 " + row.filename : "No PDF"}</div><label className={"cl-upload " + (busy ? "cl-disabled" : "")}>{row.uploaded ? "Replace" : "+ Upload"}<input type="file" hidden accept=".pdf,application/pdf" disabled={busy} onChange={e => uploadSingle(row,e)}/></label></td>
                 <td><div className="cl-actions"><button className="cl-button cl-light" disabled={!row.uploaded} onClick={() => openPdf(row,false)}>Preview</button><button className="cl-button cl-light" disabled={!row.uploaded} onClick={() => openPdf(row,true)}>Download</button></div></td>
               </tr>)}</tbody>
             </table>
             {!visible.length && <div className="cl-empty">No labels match these filters.</div>}
           </div>
-          <div className="cl-footer">Showing {visible.length} of 50 rows <span>{canMove ? "Hover row number to drag or use arrows." : "Clear filters to rearrange rows."} � Bulk PDFs: 01.pdf-50.pdf</span></div>
+          <div className="cl-footer">Showing {visible.length} of 50 rows <span>{canMove ? "Hover row number to drag or use arrows." : "Clear filters to rearrange rows."} | Bulk PDFs: 01.pdf-50.pdf</span></div>
         </section>
       </> : <div className="cl-card cl-empty"><h2>Batch unavailable</h2><p>Ask Hisbenew for a valid customer link.</p><a className="cl-button cl-light" href="/labels?view=lists" onClick={forget}>Back to label workspace</a></div>}
     </main>

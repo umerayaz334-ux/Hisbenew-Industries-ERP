@@ -61,6 +61,7 @@ def db():
             id TEXT PRIMARY KEY, title TEXT NOT NULL, scope TEXT NOT NULL,
             created TEXT NOT NULL, revoked INTEGER NOT NULL DEFAULT 0
           );
+          CREATE TABLE IF NOT EXISTS label_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
           CREATE TABLE IF NOT EXISTS slots (
             batch_id TEXT NOT NULL REFERENCES batches(id) ON DELETE CASCADE,
             number INTEGER NOT NULL CHECK(number BETWEEN 1 AND 50),
@@ -122,6 +123,27 @@ def slots(connection, batch_id):
     ).fetchall()
     return [dict(row) for row in rows]
 
+
+@router.get("/public-labels/default")
+def public_default(response: Response):
+    response.headers.update(PRIVATE)
+    with db() as connection:
+        row = connection.execute("SELECT b.id FROM label_settings c JOIN batches b ON b.id=c.value WHERE c.key='public_default' AND b.revoked=0").fetchone()
+        if row is None:
+            raise HTTPException(404, "No public list published yet.")
+        return {"token": token_for(row["id"])}
+
+
+@router.post("/label-batches/publish-default")
+def publish_default(request: Request, response: Response):
+    response.headers.update(PRIVATE)
+    scope = get_scope(request)
+    with db() as connection:
+        batch = access_batch(connection, request)
+        if batch["scope"] != scope:
+            raise HTTPException(403, "Only the batch owner can publish this list.")
+        connection.execute("INSERT INTO label_settings(key,value) VALUES('public_default',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (batch["id"],))
+        return {"published": True}
 
 @router.get("/label-batches")
 def list_batches(request: Request, response: Response):
@@ -262,11 +284,13 @@ def update_slot(number: int, payload: SlotUpdate, request: Request, response: Re
 
 
 @router.put("/public-labels/slots/{number}/pdf")
-async def upload_pdf(number: int, request: Request, response: Response):
+async def upload_pdf(number: int, request: Request, response: Response, only_missing: bool = False):
     response.headers.update(PRIVATE)
     slot_number(number)
     with db() as connection:
         batch_id = access_batch(connection, request)["id"]
+        if only_missing and slots(connection, batch_id)[number - 1]["uploaded"]:
+            return {**slots(connection, batch_id)[number - 1], "skipped": True}
     if request.headers.get("Content-Type", "").split(";")[0].lower() != "application/pdf":
         raise HTTPException(415, "Only PDF labels are accepted.")
     if request.headers.get("Content-Length", "").isdigit() and int(request.headers["Content-Length"]) > MAX_PDF_BYTES:
@@ -281,9 +305,10 @@ async def upload_pdf(number: int, request: Request, response: Response):
     filename = f"{number:02d}.pdf"
     with db() as connection:
         access_batch(connection, request)
-        connection.execute("UPDATE slots SET pdf=?,filename=? WHERE batch_id=? AND number=?",
-                           (bytes(content), filename, batch_id, number))
-        return slots(connection, batch_id)[number - 1]
+        cursor = connection.execute("UPDATE slots SET pdf=?,filename=? WHERE batch_id=? AND number=?"
+                                    + (" AND pdf IS NULL" if only_missing else ""),
+                                    (bytes(content), filename, batch_id, number))
+        return {**slots(connection, batch_id)[number - 1], "skipped": bool(only_missing and cursor.rowcount == 0)}
 
 
 @router.get("/public-labels/slots/{number}/pdf")
