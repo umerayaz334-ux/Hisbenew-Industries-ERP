@@ -6,13 +6,13 @@ import "./CustomerLabels.css";
 const carriers = ["UPS", "USPS", "FedEx", "DHL", "Royal Mail", "Other"];
 const carrierLogo = {UPS:"https://cdn.simpleicons.org/ups/351C15",USPS:"https://cdn.simpleicons.org/usps/333366",FedEx:"https://cdn.simpleicons.org/fedex/4D148C",DHL:"https://cdn.simpleicons.org/dhl/D40511","Royal Mail":"https://cdn.simpleicons.org/royalmail/DA291C"};
 const columns = [
-  ["name", "Customer name", 160], ["company", "Company / note", 240],
+  ["name", "Customer name", 160], ["company", "Company", 240], ["notes", "Note", 1000],
   ["address", "Street address", 600], ["city_state", "City & state", 160],
   ["zip_code", "ZIP code", 30], ["address_check", "Address check", 240],
 ];
 function parseExcelPaste(text) {
   const lines = text.replace(/\r/g, "").split("\n").filter(line => line.trim());
-  const aliases = { "no.": "number", no: "number", number: "number", "customer name": "name", name: "name", "company / note": "company", company: "company", "street address": "address", address: "address", "city & state": "city_state", "city/state": "city_state", "zip code": "zip_code", zip: "zip_code", "address check": "address_check", courier: "courier" };
+  const aliases = { "no.": "number", no: "number", number: "number", "customer name": "name", name: "name", "company / note": "company", company: "company", note: "notes", notes: "notes", "street address": "address", address: "address", "city & state": "city_state", "city/state": "city_state", "zip code": "zip_code", zip: "zip_code", "address check": "address_check", courier: "courier" };
   let index = lines.findIndex(line => line.split("\t").some(cell => aliases[cell.trim().toLowerCase()] === "number") && line.split("\t").some(cell => aliases[cell.trim().toLowerCase()] === "name"));
   if (index < 0) throw new Error("Include the Excel header row (No. and Customer name).");
   const fields = lines[index].split("\t").map(cell => aliases[cell.trim().toLowerCase()]);
@@ -292,9 +292,9 @@ export default function CustomerLabels() {
   useEffect(() => {
     if (carrier !== "All" && !availableCarriers.includes(carrier)) setCarrier("All");
   }, [carrier, rows]);
-  const editField = (row, key, label, max, placeholder = "") => <input value={row[key] || ""} maxLength={max} placeholder={placeholder} aria-label={label+" "+numberText(row.number)} onChange={e => change(row.number,{[key]:e.target.value})} onFocus={e => {e.target.dataset.original=e.target.value;}} onBlur={e => {if(e.target.dataset.original!==e.target.value) save(row.number,key,e.target.value);}}/>;
+  const editField = (row, key, label, max, placeholder = "", disabled = false) => <input value={row[key] || ""} maxLength={max} placeholder={placeholder} disabled={disabled} aria-label={label+" "+numberText(row.number)} title={key === "notes" && row.notes ? row.notes : undefined} onChange={e => change(row.number,{[key]:e.target.value})} onFocus={e => {e.target.dataset.original=e.target.value;}} onBlur={e => {if(e.target.dataset.original!==e.target.value) save(row.number,key,e.target.value);}}/>;
   const saveName = (event) => { event.preventDefault(); const value = nameDraft.trim(); if (!value) return; try { sessionStorage.setItem("hisbenew.labels.actor", value); } catch {} setUserName(value); };
-  const addNote = async (row) => { const value = window.prompt("Add or update note for " + (row.name || ("row " + numberText(row.number))), row.notes || ""); if (value === null) return; change(row.number, {notes:value}); await save(row.number, "notes", value); };
+  
   const loadHistory = async () => { try { const query = historyFilter.trim() ? "?actor=" + encodeURIComponent(historyFilter.trim()) : ""; const data = await (await request("/public-labels/history" + query, token)).json(); setHistory(data.entries || []); setHistoryOpen(true); } catch(e) { fail(e); } };
   const visible = rows.filter(row =>
     (carrier === "All" || row.courier === carrier) &&
@@ -313,7 +313,7 @@ export default function CustomerLabels() {
       <div className="cl-title">
         <div><h1>{batch ? batch.title : "Shipping labels"}</h1>
           <p>{batch ? "Shipping labels and customer details" : "Open a private shipping list or create a new customer batch."}</p></div>
-        {batch && <div className="cl-title-actions"><button className="cl-button cl-subtle" onClick={() => setAddressEdit(v => !v)} disabled={busy}>{addressEdit ? "Done editing addresses" : "✎ Edit addresses"}</button><button className="cl-button cl-subtle" onClick={loadHistory}>Change history</button><button className="cl-button cl-subtle" onClick={refresh} disabled={busy}>Refresh</button></div>}
+        {batch && <div className="cl-title-actions"><button className="cl-button cl-subtle" onClick={() => setAddressEdit(v => !v)} disabled={busy}>{addressEdit ? "Done editing addresses" : "✎ Edit addresses"}</button><button className="cl-button cl-subtle cl-history-trigger" onClick={loadHistory}><span aria-hidden="true">◷</span> Change history</button><button className="cl-button cl-subtle" onClick={refresh} disabled={busy}>Refresh</button></div>}
       </div>
       {batch && <div className="cl-stat-grid cl-summary-strip">
         <div className="cl-stat"><span>Recipients</span><strong>{customerCount}<small> total</small></strong></div>
@@ -351,7 +351,7 @@ export default function CustomerLabels() {
           <div className="cl-filters"><span>Courier</span>{["All", ...availableCarriers].map(c => <button className={carrier===c ? "selected" : ""} key={c} onClick={() => setCarrier(c)}>{c}</button>)}</div>
           <div className="cl-table-wrap">
             <table className="cl-table cl-grid"><thead>
-              <tr><th>No.</th><th>Recipient</th><th>Shipping address</th><th>Courier</th><th>Label PDF</th><th>Actions</th></tr>
+              <tr><th>No.</th><th>Recipient</th><th>Shipping address</th><th>Note</th><th>Courier</th><th>Label PDF</th><th>Actions</th></tr>
             </thead>
               <tbody>{visible.map(row => <tr key={row.number} className={dragOver===row.number ? "cl-drop-target" : ""} onDragOver={e => {if(canMove && dragSource.current !== null){e.preventDefault();setDragOver(row.number);}}} onDrop={e => {e.preventDefault(); if(canMove && dragSource.current !== null) move(dragSource.current,row.number);}}>
                 <td className="cl-row-number"><div className="cl-row-controls"><span className="cl-number">{numberText(row.number)}</span><div className="cl-reorder">
@@ -360,9 +360,9 @@ export default function CustomerLabels() {
                   <button type="button" title="Move down" aria-label={"Move row " + numberText(row.number) + " down"} disabled={!canMove || false} onClick={() => move(row.number,row.number+1)}>&#8595;</button>
                   <button type="button" className="cl-remove-row" title="Remove row" aria-label={"Remove row " + numberText(row.number)} disabled={busy} onClick={() => removeRow(row)}>&#128465;</button>
                 </div></div></td>
-                <td className="cl-cell cl-recipient"><div className="cl-recipient-name">{editField(row,"name","Customer name",160,"Add customer")}</div>{editField(row,"company","Company / note",240,"Company / note")}</td>
-                <td className="cl-cell cl-address"><div>{editField(row,"address","Street address",600,"Street address",!addressEdit)}</div><div className="cl-address-details">{editField(row,"city_state","City & state",160,"City & state",!addressEdit)}{editField(row,"zip_code","ZIP code",30,"ZIP",!addressEdit)}<button type="button" className={"cl-note-button " + (row.notes ? "has-note" : "")} onClick={() => addNote(row)} title={row.notes || "Add note"}>{row.notes ? "View / Edit note" : "+ Add Note"}</button></div></td>
-                <td className="cl-cell"><div className="cl-courier-cell">{row.courier ? <span className={"cl-carrier-thumb cl-carrier-"+row.courier.toLowerCase().replace(/[^a-z]/g,"")} title={row.courier}>{carrierLogo[row.courier] && <img src={carrierLogo[row.courier]} alt="" onError={e=>{e.currentTarget.style.display="none";}}/>}<span>{row.courier === "Royal Mail" ? "RM" : row.courier.slice(0,2).toUpperCase()}</span></span> : <span className="cl-carrier-empty">—</span>}{editingCourier === row.number ? <select autoFocus value={row.courier} aria-label={"Courier "+numberText(row.number)} onChange={e => {change(row.number,{courier:e.target.value});save(row.number,"courier",e.target.value);setEditingCourier(null);}} onBlur={() => setEditingCourier(null)}><option value="">Select courier</option>{carriers.map(c => <option key={c}>{c}</option>)}</select> : <><strong>{row.courier || "Not selected"}</strong><button type="button" className="cl-icon-edit" title="Change courier" aria-label="Edit courier" onClick={() => setEditingCourier(row.number)}>✎</button></>}</div></td>
+                <td className="cl-cell cl-recipient"><div className="cl-recipient-name">{editField(row,"name","Customer name",160,"Add customer")}</div>{editField(row,"company","Company",240,"Company")}</td>
+                <td className="cl-cell cl-address"><div>{editField(row,"address","Street address",600,"Street address",!addressEdit)}</div><div className="cl-address-details">{editField(row,"city_state","City & state",160,"City & state",!addressEdit)}{editField(row,"zip_code","ZIP code",30,"ZIP",!addressEdit)}</div></td>
+                <td className="cl-cell cl-note-cell">{editField(row,"notes","Note",1000,"Add note…")}</td>\n                <td className="cl-cell"><div className="cl-courier-cell">{row.courier ? <span className={"cl-carrier-thumb cl-carrier-"+row.courier.toLowerCase().replace(/[^a-z]/g,"")} title={row.courier}>{carrierLogo[row.courier] && <img src={carrierLogo[row.courier]} alt="" onError={e=>{e.currentTarget.style.display="none";}}/>}<span>{row.courier === "Royal Mail" ? "RM" : row.courier.slice(0,2).toUpperCase()}</span></span> : <span className="cl-carrier-empty">—</span>}{editingCourier === row.number ? <select autoFocus value={row.courier} aria-label={"Courier "+numberText(row.number)} onChange={e => {change(row.number,{courier:e.target.value});save(row.number,"courier",e.target.value);setEditingCourier(null);}} onBlur={() => setEditingCourier(null)}><option value="">Select courier</option>{carriers.map(c => <option key={c}>{c}</option>)}</select> : <><strong>{row.courier || "Not selected"}</strong><button type="button" className="cl-icon-edit" title="Change courier" aria-label="Edit courier" onClick={() => setEditingCourier(row.number)}>✎</button></>}</div></td>
                 <td className="cl-file-cell"><div className={row.uploaded ? "cl-file cl-ready" : "cl-file"}>{row.uploaded ? "\u2713 " + row.filename : "No PDF"}</div><label className={"cl-upload " + (busy ? "cl-disabled" : "")}>{row.uploaded ? "Replace" : "+ Upload"}<input type="file" hidden accept=".pdf,application/pdf" disabled={busy} onChange={e => uploadSingle(row,e)}/></label></td>
                 <td><div className="cl-actions"><button className="cl-button cl-light" disabled={!row.uploaded} onClick={() => openPdf(row,false)}>Preview</button><button className="cl-button cl-light" disabled={!row.uploaded} onClick={() => openPdf(row,true)}>Download</button></div></td>
               </tr>)}</tbody>
