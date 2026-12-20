@@ -279,21 +279,34 @@ def move_slot(payload: SlotMove, request: Request, response: Response):
         batch_id = access_batch(connection, request)["id"]
         actor = actor_name(request)
         if source != target:
-            # Snapshot the affected rows in SQLite so PDFs and address fields move together.
-            low, high = sorted((source, target))
-            connection.execute("CREATE TEMP TABLE move_snapshot AS SELECT * FROM slots WHERE batch_id=? AND number BETWEEN ? AND ?",
-                               (batch_id, low, high))
-            step = 1 if source < target else -1
-            connection.execute("""
-                UPDATE slots AS s
-                SET (name,company,address,city_state,zip_code,address_check,courier,notes,pdf,filename) =
-                    (SELECT name,company,address,city_state,zip_code,address_check,courier,notes,pdf,
-                            CASE WHEN pdf IS NULL THEN NULL ELSE printf('%02d.pdf',s.number) END
-                     FROM move_snapshot WHERE number=CASE WHEN s.number=? THEN ? ELSE s.number+? END)
-                WHERE s.batch_id=? AND s.number BETWEEN ? AND ?
-            """, (target, source, step, batch_id, low, high))
+            source_row = connection.execute(
+                "SELECT 1 FROM slots WHERE batch_id=? AND number=?", (batch_id, source)
+            ).fetchone()
+            if source_row is None:
+                raise HTTPException(404, "Source row does not exist.")
+            target_row = connection.execute(
+                "SELECT 1 FROM slots WHERE batch_id=? AND number=?", (batch_id, target)
+            ).fetchone()
+            if target_row is not None:
+                connection.execute(
+                    "UPDATE slots SET number=-1 WHERE batch_id=? AND number=?", (batch_id, source)
+                )
+                connection.execute(
+                    "UPDATE slots SET number=?, filename=CASE WHEN pdf IS NULL THEN filename ELSE printf('%02d.pdf',?) END WHERE batch_id=? AND number=?",
+                    (source, source, batch_id, target)
+                )
+                connection.execute(
+                    "UPDATE slots SET number=?, filename=CASE WHEN pdf IS NULL THEN filename ELSE printf('%02d.pdf',?) END WHERE batch_id=? AND number=-1",
+                    (target, target, batch_id)
+                )
+            else:
+                connection.execute(
+                    "UPDATE slots SET number=?, filename=CASE WHEN pdf IS NULL THEN filename ELSE printf('%02d.pdf',?) END WHERE batch_id=? AND number=?",
+                    (target, target, batch_id, source)
+                )
             audit(connection, batch_id, actor, "row_moved", source, "row", str(source), str(target))
         return {"slots": slots(connection, batch_id)}
+
 
 @router.get("/public-labels/batch")
 def read_batch(request: Request, response: Response):
