@@ -123,7 +123,7 @@ def access_batch(connection, request: Request):
 
 
 def slot_number(number: int):
-    if number < 1
+    if number < 1:
         raise HTTPException(404, "Invalid label number.")
 
 
@@ -331,10 +331,10 @@ async def upload_pdf(number: int, request: Request, response: Response, only_mis
     filename = f"{number:02d}.pdf"
     with db() as connection:
         access_batch(connection, request)
-        cursor = connection.execute("UPDATE slots SET pdf=?,filename=? WHERE batch_id=? AND number=?"
-                                    + (" AND pdf IS NULL" if only_missing else ""),
-                                    (bytes(content), filename, batch_id, number))
-        return {**next((row for row in slots(connection, batch_id) if row["number"] == number), {"number": number}), "skipped": bool(only_missing and cursor.rowcount == 0)}
+        cursor = connection.execute("INSERT INTO slots(batch_id,number,pdf,filename) VALUES(?,?,?,?) ON CONFLICT(batch_id,number) DO UPDATE SET pdf=CASE WHEN ? THEN COALESCE(slots.pdf,excluded.pdf) ELSE excluded.pdf END, filename=CASE WHEN ? AND slots.pdf IS NOT NULL THEN slots.filename ELSE excluded.filename END",
+          (batch_id, number, bytes(content), filename, int(only_missing), int(only_missing)))
+        row = connection.execute("SELECT number,name,company,address,city_state,zip_code,address_check,courier,filename,pdf IS NOT NULL AS uploaded FROM slots WHERE batch_id=? AND number=?", (batch_id,number)).fetchone()
+        return {**dict(row), "skipped": bool(only_missing and cursor.rowcount == 0)}
 
 
 @router.get("/public-labels/slots/{number}/pdf")
