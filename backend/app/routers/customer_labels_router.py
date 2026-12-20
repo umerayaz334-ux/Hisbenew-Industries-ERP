@@ -83,7 +83,7 @@ def db():
             old_columns = {row["name"] for row in connection.execute("PRAGMA table_info(slots)")}
             copy_fields = ["batch_id", "number", "name", "company", "address", "city_state", "zip_code", "address_check", "courier", "pdf", "filename"]
             select_fields = [field if field in old_columns else "'' AS " + field for field in copy_fields]
-            connection.execute("INSERT INTO slots_dynamic (" + ",".join(copy_fields) + ") SELECT " + ",".join(select_fields) + " FROM slots WHERE TRIM(name)<>'' OR TRIM(address)<>'' OR pdf IS NOT NULL")
+            connection.execute("INSERT INTO slots_dynamic (" + ",".join(copy_fields) + ") SELECT " + ",".join(select_fields) + " FROM slots WHERE TRIM(name)<>'' OR TRIM(company)<>'' OR TRIM(address)<>'' OR TRIM(city_state)<>'' OR TRIM(zip_code)<>'' OR TRIM(address_check)<>'' OR TRIM(courier)<>'' OR pdf IS NOT NULL")
             connection.execute("DROP TABLE slots")
             connection.execute("ALTER TABLE slots_dynamic RENAME TO slots")
         existing = {row["name"] for row in connection.execute("PRAGMA table_info(slots)")}
