@@ -47,7 +47,7 @@ class SlotMove(BaseModel):
     target: int = Field(ge=1)
 
 
-EXTRA_FIELDS = ("company", "city_state", "zip_code", "address_check")
+EXTRA_FIELDS = ("company", "city_state", "zip_code", "address_check", "notes")
 
 
 @contextmanager
@@ -64,10 +64,10 @@ def db():
           CREATE TABLE IF NOT EXISTS label_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
           CREATE TABLE IF NOT EXISTS slots (
             batch_id TEXT NOT NULL REFERENCES batches(id) ON DELETE CASCADE,
-            number INTEGER NOT NULL
+            number INTEGER NOT NULL,
             name TEXT NOT NULL DEFAULT '', address TEXT NOT NULL DEFAULT '',
             courier TEXT NOT NULL DEFAULT '', pdf BLOB, filename TEXT,
-            PRIMARY KEY(batch_id, number)
+            courier TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', pdf BLOB, filename TEXT,
           );
         """)
         sql_row = connection.execute("SELECT sql FROM sqlite_master WHERE type=? AND name=?", ("table", "slots")).fetchone()
@@ -82,6 +82,10 @@ def db():
             connection.execute("DROP TABLE slots")
             connection.execute("ALTER TABLE slots_dynamic RENAME TO slots")
         existing = {row["name"] for row in connection.execute("PRAGMA table_info(slots)")}
+        connection.execute("""CREATE TABLE IF NOT EXISTS label_audit (
+          id INTEGER PRIMARY KEY AUTOINCREMENT, batch_id TEXT NOT NULL REFERENCES batches(id) ON DELETE CASCADE,
+          actor TEXT NOT NULL, action TEXT NOT NULL, row_number INTEGER, field TEXT, old_value TEXT, new_value TEXT,
+          created TEXT NOT NULL)""")
         if set(EXTRA_FIELDS) - existing:
             with connection:
                 connection.execute("BEGIN IMMEDIATE")
@@ -129,7 +133,7 @@ def slot_number(number: int):
 
 def slots(connection, batch_id):
     rows = connection.execute(
-        """SELECT number,name,company,address,city_state,zip_code,address_check,courier,filename,pdf IS NOT NULL AS uploaded
+        """SELECT number,name,company,address,city_state,zip_code,address_check,courier,notes,filename,pdf IS NOT NULL AS uploaded
            FROM slots WHERE batch_id=? ORDER BY number""", (batch_id,)
     ).fetchall()
     return [dict(row) for row in rows]
