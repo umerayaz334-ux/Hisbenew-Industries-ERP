@@ -363,6 +363,7 @@ async def upload_pdf(number: int, request: Request, response: Response, only_mis
     slot_number(number)
     with db() as connection:
         batch_id = access_batch(connection, request)["id"]
+        actor = actor_name(request)
         if only_missing and (lambda row: row is not None and row["pdf"] is not None)(connection.execute("SELECT pdf FROM slots WHERE batch_id=? AND number=?", (batch_id, number)).fetchone()):
             return {"number": number, "uploaded": True, "skipped": True}
     if request.headers.get("Content-Type", "").split(";")[0].lower() != "application/pdf":
@@ -382,6 +383,8 @@ async def upload_pdf(number: int, request: Request, response: Response, only_mis
         cursor = connection.execute("INSERT INTO slots(batch_id,number,pdf,filename) VALUES(?,?,?,?) ON CONFLICT(batch_id,number) DO UPDATE SET pdf=CASE WHEN ? THEN COALESCE(slots.pdf,excluded.pdf) ELSE excluded.pdf END, filename=CASE WHEN ? AND slots.pdf IS NOT NULL THEN slots.filename ELSE excluded.filename END",
           (batch_id, number, bytes(content), filename, int(only_missing), int(only_missing)))
         row = connection.execute("SELECT number,name,company,address,city_state,zip_code,address_check,courier,notes,filename,pdf IS NOT NULL AS uploaded FROM slots WHERE batch_id=? AND number=?", (batch_id,number)).fetchone()
+        if cursor.rowcount:
+            audit(connection, batch_id, actor, "pdf_uploaded", number, "pdf", None, filename)
         return {**dict(row), "skipped": bool(only_missing and cursor.rowcount == 0)}
 
 
