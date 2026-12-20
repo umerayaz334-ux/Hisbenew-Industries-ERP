@@ -286,8 +286,8 @@ def move_slot(payload: SlotMove, request: Request, response: Response):
             step = 1 if source < target else -1
             connection.execute("""
                 UPDATE slots AS s
-                SET (name,company,address,city_state,zip_code,address_check,courier,pdf,filename) =
-                    (SELECT name,company,address,city_state,zip_code,address_check,courier,pdf,
+                SET (name,company,address,city_state,zip_code,address_check,courier,notes,pdf,filename) =
+                    (SELECT name,company,address,city_state,zip_code,address_check,courier,notes,pdf,
                             CASE WHEN pdf IS NULL THEN NULL ELSE printf('%02d.pdf',s.number) END
                      FROM move_snapshot WHERE number=CASE WHEN s.number=? THEN ? ELSE s.number+? END)
                 WHERE s.batch_id=? AND s.number BETWEEN ? AND ?
