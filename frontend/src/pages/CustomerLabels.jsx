@@ -20,7 +20,7 @@ function parseExcelPaste(text) {
     const cells = line.split("\t");
     const raw = cells[fields.indexOf("number")]?.trim();
     if (!raw) continue;
-    if (!/^\d{1,2}$/.test(raw) || Number(raw) < 1 || false) throw new Error("Use row numbers 01-50.");
+    if (!/^\\d+$/.test(raw) || Number(raw) < 1) throw new Error("Use positive row numbers.");
     const row = {number: Number(raw)};
     fields.forEach((field, i) => { if (field && field !== "number") row[field] = (cells[i] || "").trim(); });
     if (rows.some(r => r.number === row.number)) throw new Error("Duplicate row number " + raw);
@@ -184,7 +184,7 @@ export default function CustomerLabels() {
     finally { pendingSaves.current.delete(work); }
   };
   const move = async (source, target) => {
-    if (busy || source === target || target < 1 || target > 50) return;
+    if (busy || source === target || target < 1 || false) return;
     setBusy(true);
     try {
       await Promise.all([...pendingSaves.current]);
@@ -237,7 +237,7 @@ export default function CustomerLabels() {
       let processed = 0;
       for (const [number, file] of mapped) {
         processed++;
-        if (current.slots[number - 1].uploaded) { skipped++; continue; }
+        if (current.slots.find(row => row.number === number)?.uploaded) { skipped++; continue; }
         setMessage("Processing label " + numberText(number) + " (" + processed + "/" + mapped.size + ")");
         try { if (await uploadOne(number, file, true)) count++; else skipped++; }
         catch (e) { issues.push(numberText(number) + ": " + e.message); }
@@ -290,11 +290,11 @@ export default function CustomerLabels() {
           <p>{batch ? "Shipping labels and customer details" : "Open a private shipping list or create a new customer batch."}</p></div>
         {batch && <button className="cl-button cl-subtle" onClick={refresh} disabled={busy}>Refresh</button>}
       </div>
-      {batch && <div className="cl-stat-grid">
+      {batch && <div className="cl-stat-grid cl-summary-strip">
         <div className="cl-stat"><span>Recipients</span><strong>{customerCount}<small> total</small></strong></div>
-        <div className="cl-stat"><span>Labels ready</span><strong className="cl-stat-ready">{uploaded}<small> / 50</small></strong><div className="cl-track"><i style={{width:(uploaded / 50 * 100) + "%"}}/></div></div>
+        <div className="cl-stat"><span>Labels ready</span><strong className="cl-stat-ready">{uploaded}<small> ready</small></strong><div className="cl-track"><i style={{width:((rows.length ? uploaded / rows.length * 100 : 0)) + "%"}}/></div></div>
         <div className="cl-stat"><span>Awaiting PDF</span><strong>{Math.max(0, rows.length-uploaded)}</strong></div>
-        <div className="cl-stat"><span>Courier assigned</span><strong>{assigned}<small> / 50</small></strong></div>
+        <div className="cl-stat"><span>Courier assigned</span><strong>{assigned}<small> assigned</small></strong></div>
       </div>}
       {error && <div role="alert" className="cl-message cl-error">{error}</div>}
       {message && <div role="status" className="cl-message">{message}</div>}
@@ -343,7 +343,8 @@ export default function CustomerLabels() {
             </table>
             {!visible.length && <div className="cl-empty">No labels match these filters.</div>}
           </div>
-          <div className="cl-footer">Showing {visible.length} of {rows.length} rows <span>{canMove ? "Hover row number to drag or use arrows." : "Clear filters to rearrange rows."} | Bulk PDFs use row numbers (e.g. 01.pdf).</span></div>
+          <div className="cl-footer">Showing {visible.length} of {rows.length} entries</div>
+          <div className="cl-add-row"><button className="cl-button cl-primary" disabled={busy} onClick={async () => { try { const added = await (await request("/public-labels/rows", token, {method:"POST"})).json(); const latest = await (await request("/public-labels/batch", token)).json(); setBatch(latest); notify("Row " + numberText(added.number) + " added."); } catch(e) { fail(e); } }}>+ Add Row</button></div>
         </section>
       </> : <div className="cl-card cl-empty"><h2>Batch unavailable</h2><p>Ask Hisbenew for a valid customer link.</p><a className="cl-button cl-light" href="/labels?view=lists" onClick={forget}>Back to label workspace</a></div>}
     </main>
