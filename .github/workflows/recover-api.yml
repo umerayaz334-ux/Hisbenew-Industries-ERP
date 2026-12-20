@@ -20,7 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Force-restart the API only when explicitly requested
-        if: github.event_name == 'push' || inputs.restart_api == true
+        if: inputs.restart_api == true
         shell: powershell
         run: |
           $listeners = @(Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue)
@@ -41,6 +41,27 @@ jobs:
             }
             Write-Output "Port 8000 is listening again (health: $($h.StatusCode))."
           }
+      - name: Diagnose live labels API and browser CORS
+        shell: powershell
+        run: |
+          $origin = 'https://app.hisbenew.com'
+          foreach ($path in @('/health', '/public-labels/default')) {
+            try {
+              $r = Invoke-WebRequest ("https://api.hisbenew.com" + $path) -UseBasicParsing -TimeoutSec 15 -Headers @{ Origin = $origin }
+              Write-Output ("GET " + $path + " status=" + $r.StatusCode + " allow-origin=" + $r.Headers['Access-Control-Allow-Origin'] + " body=" + $r.Content.Substring(0,[Math]::Min(500,$r.Content.Length)))
+            } catch {
+              $resp = $_.Exception.Response
+              if ($resp) {
+                Write-Output ("GET " + $path + " status=" + [int]$resp.StatusCode + " allow-origin=" + $resp.Headers['Access-Control-Allow-Origin'])
+                $reader = New-Object IO.StreamReader($resp.GetResponseStream())
+                Write-Output ("body=" + $reader.ReadToEnd())
+              } else { Write-Output ("GET " + $path + " network-error=" + $_.Exception.Message) }
+            }
+          }
+          try {
+            $o = Invoke-WebRequest 'https://api.hisbenew.com/public-labels/default' -Method Options -UseBasicParsing -TimeoutSec 15 -Headers @{ Origin=$origin; 'Access-Control-Request-Method'='GET'; 'Access-Control-Request-Headers'='x-label-token,x-label-user' }
+            Write-Output ("OPTIONS status=" + $o.StatusCode + " allow-origin=" + $o.Headers['Access-Control-Allow-Origin'] + " allow-methods=" + $o.Headers['Access-Control-Allow-Methods'] + " allow-headers=" + $o.Headers['Access-Control-Allow-Headers'])
+          } catch { Write-Output ("OPTIONS network/error=" + $_.Exception.Message) }
       - name: Inspect API and restore a missing backend process
         shell: powershell
         run: ./scripts/recover-api.ps1
