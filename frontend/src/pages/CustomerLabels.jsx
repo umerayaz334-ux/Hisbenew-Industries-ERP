@@ -31,6 +31,8 @@ function parseExcelPaste(text) {
   return rows;
 }
 const numberText = (n) => String(n).padStart(2, "0");
+// Imported rows can contain escaped newline markers instead of an actual courier name.
+const cleanCourier = (value) => String(value || "").replace(/\\[nr]/g, " ").replace(/[\\r\\n]+/g, " ").trim();
 const recentKey = "hisbenew.labels.recent.v1";
 const getToken = () => {
   const explicit = new URLSearchParams(location.hash.slice(1)).get("batch");
@@ -288,7 +290,7 @@ export default function CustomerLabels() {
   const uploaded = rows.filter(row => row.uploaded).length;
   const customerCount = rows.filter(row => row.name || row.address).length;
   const assigned = rows.filter(row => row.courier).length;
-  const availableCarriers = carriers.filter(name => rows.some(row => row.courier === name));
+  const availableCarriers = carriers.filter(name => rows.some(row => cleanCourier(row.courier) === name));
   useEffect(() => {
     if (carrier !== "All" && !availableCarriers.includes(carrier)) setCarrier("All");
   }, [carrier, rows]);
@@ -297,7 +299,7 @@ export default function CustomerLabels() {
   
   const loadHistory = async () => { try { const query = historyFilter.trim() ? "?actor=" + encodeURIComponent(historyFilter.trim()) : ""; const data = await (await request("/public-labels/history" + query, token)).json(); setHistory(data.entries || []); setHistoryOpen(true); } catch(e) { fail(e); } };
   const visible = rows.filter(row =>
-    (carrier === "All" || row.courier === carrier) &&
+    (carrier === "All" || cleanCourier(row.courier) === carrier) &&
     (status === "All" || (status === "Uploaded" ? row.uploaded : !row.uploaded)) &&
     (!search || [numberText(row.number), ...columns.map(([key]) => row[key]), row.courier].some(v => String(v || "").toLowerCase().includes(search.toLowerCase())))
   );
@@ -362,7 +364,7 @@ export default function CustomerLabels() {
                 </div></div></td>
                 <td className="cl-cell cl-recipient"><div className="cl-recipient-name">{editField(row,"name","Customer name",160,"Add customer")}</div>{editField(row,"company","Company",240,"Company")}</td>
                 <td className="cl-cell cl-address"><div>{editField(row,"address","Street address",600,"Street address",!addressEdit)}</div><div className="cl-address-details">{editField(row,"city_state","City & state",160,"City & state",!addressEdit)}{editField(row,"zip_code","ZIP code",30,"ZIP",!addressEdit)}</div></td>
-                <td className="cl-cell cl-note-cell">{editField(row,"notes","Note",1000,"Add note…")}</td>\n                <td className="cl-cell"><div className="cl-courier-cell">{row.courier ? <span className={"cl-carrier-thumb cl-carrier-"+row.courier.toLowerCase().replace(/[^a-z]/g,"")} title={row.courier}>{carrierLogo[row.courier] && <img src={carrierLogo[row.courier]} alt="" onError={e=>{e.currentTarget.style.display="none";}}/>}<span>{row.courier === "Royal Mail" ? "RM" : row.courier.slice(0,2).toUpperCase()}</span></span> : <span className="cl-carrier-empty">—</span>}{editingCourier === row.number ? <select autoFocus value={row.courier} aria-label={"Courier "+numberText(row.number)} onChange={e => {change(row.number,{courier:e.target.value});save(row.number,"courier",e.target.value);setEditingCourier(null);}} onBlur={() => setEditingCourier(null)}><option value="">Select courier</option>{carriers.map(c => <option key={c}>{c}</option>)}</select> : <><strong>{row.courier || "Not selected"}</strong><button type="button" className="cl-icon-edit" title="Change courier" aria-label="Edit courier" onClick={() => setEditingCourier(row.number)}>✎</button></>}</div></td>
+                <td className="cl-cell cl-note-cell">{editField(row,"notes","Note",1000,"Add note…")}</td>\n                <td className="cl-cell"><div className="cl-courier-cell">{cleanCourier(row.courier) ? <span className={"cl-carrier-thumb cl-carrier-"+cleanCourier(row.courier).toLowerCase().replace(/[^a-z]/g,"")} title={cleanCourier(row.courier)}>{carrierLogo[cleanCourier(row.courier)] && <img src={carrierLogo[cleanCourier(row.courier)]} alt="" onError={e=>{e.currentTarget.style.display="none";}}/>}<span>{cleanCourier(row.courier) === "Royal Mail" ? "RM" : cleanCourier(row.courier).slice(0,2).toUpperCase()}</span></span> : <span className="cl-carrier-empty">—</span>}{editingCourier === row.number ? <select autoFocus value={cleanCourier(row.courier)} aria-label={"Courier "+numberText(row.number)} onChange={e => {change(row.number,{courier:e.target.value});save(row.number,"courier",e.target.value);setEditingCourier(null);}} onBlur={() => setEditingCourier(null)}><option value="">Select courier</option>{carriers.map(c => <option key={c}>{c}</option>)}</select> : <><strong>{cleanCourier(row.courier) || "Not selected"}</strong><button type="button" className="cl-icon-edit" title="Change courier" aria-label="Edit courier" onClick={() => setEditingCourier(row.number)}>✎</button></>}</div></td>
                 <td className="cl-file-cell"><div className={row.uploaded ? "cl-file cl-ready" : "cl-file"}>{row.uploaded ? "\u2713 " + row.filename : "No PDF"}</div><label className={"cl-upload " + (busy ? "cl-disabled" : "")}>{row.uploaded ? "Replace" : "+ Upload"}<input type="file" hidden accept=".pdf,application/pdf" disabled={busy} onChange={e => uploadSingle(row,e)}/></label></td>
                 <td><div className="cl-actions"><button className="cl-button cl-light" disabled={!row.uploaded} onClick={() => openPdf(row,false)}>Preview</button><button className="cl-button cl-light" disabled={!row.uploaded} onClick={() => openPdf(row,true)}>Download</button></div></td>
               </tr>)}</tbody>
