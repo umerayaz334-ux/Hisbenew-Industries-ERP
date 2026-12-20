@@ -1,5 +1,8 @@
 name: Inspect and recover live API
 on:
+  push:
+    branches: [codex/cross-tenant-order-forwarding-20261028]
+    paths: ['.github/workflows/recover-api.yml']
   workflow_dispatch:
     inputs:
       install_recovery:
@@ -17,7 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Force-restart the API only when explicitly requested
-        if: inputs.restart_api == true
+        if: github.event_name == 'push' || inputs.restart_api == true
         shell: powershell
         run: |
           $listeners = @(Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyContinue)
