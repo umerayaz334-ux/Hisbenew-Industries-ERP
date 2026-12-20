@@ -132,9 +132,17 @@ function Restart-Backend {
                 $process = Get-CimInstance Win32_Process -Filter "ProcessId=$backendProcessId"
                 $parent = Get-CimInstance Win32_Process -Filter "ProcessId=$($process.ParentProcessId)"
                 $expectedPython = [regex]::Escape($pythonPath)
-                Write-Host "Port 8000 listener diagnostic: PID=$backendProcessId; Name=$($process.Name); ExecutablePath=$($process.ExecutablePath); CommandLine=$($process.CommandLine); ParentPID=$($process.ParentProcessId); ParentCommandLine=$($parent.CommandLine); ExpectedPython=$pythonPath"
-                if ($backendProcessId -le 4 -or $process.CommandLine -notmatch 'uvicorn\s+app\.main:app' -or
-                    ($process.CommandLine -notmatch $expectedPython -and $parent.CommandLine -notmatch $expectedPython)) {
+                $processPath = $null
+                try { $processPath = (Get-Process -Id $backendProcessId -ErrorAction Stop).Path } catch {}
+                if (-not $processPath) {
+                    try { $processPath = (Get-Process -Id $backendProcessId -ErrorAction Stop).MainModule.FileName } catch {}
+                }
+                $commandVerified = ($process.CommandLine -match 'uvicorn\s+app\.main:app' -and
+                    ($process.CommandLine -match $expectedPython -or $parent.CommandLine -match $expectedPython))
+                $pathVerified = ($process.Name -eq 'python.exe' -and $processPath -and
+                    [string]::Equals([IO.Path]::GetFullPath($processPath), [IO.Path]::GetFullPath($pythonPath), [StringComparison]::OrdinalIgnoreCase))
+                Write-Host "Port 8000 listener diagnostic: PID=$backendProcessId; Name=$($process.Name); WMIPath=$($process.ExecutablePath); ProcessPath=$processPath; CommandLineAvailable=$([bool]$process.CommandLine); ParentPID=$($process.ParentProcessId); ExpectedPython=$pythonPath; CommandVerified=$commandVerified; PathVerified=$pathVerified"
+                if ($backendProcessId -le 4 -or (-not $commandVerified -and -not $pathVerified)) {
                     throw "Port 8000 belongs to an unverified process; refusing to stop PID $backendProcessId."
                 }
             }
