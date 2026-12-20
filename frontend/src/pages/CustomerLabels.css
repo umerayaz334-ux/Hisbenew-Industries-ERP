@@ -16,3 +16,5 @@
 @media(max-width:640px){.cl-title-actions{width:100%;justify-content:flex-start}.cl-title-actions .cl-button{font-size:10px;padding:7px}.cl-courier-cell{min-width:100px;flex-wrap:wrap}.cl-history-list article{grid-template-columns:1fr}.cl-history-list article small{grid-column:1}}
 
 .cl-carrier-thumb{position:relative;overflow:hidden}.cl-carrier-thumb img{display:block;width:20px;height:20px;object-fit:contain}.cl-carrier-thumb>span{display:none}.cl-carrier-thumb img[style*='display: none']+span{display:inline}
+
+.cl-carrier-other>span{display:inline}
