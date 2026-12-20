@@ -205,6 +205,21 @@ export default function CustomerLabels() {
     } catch (e) { fail(e); }
     finally { setBusy(false); setDragOver(null); dragSource.current = null; }
   };
+  const removeRow = async (row) => {
+    const description = row.name ? `“${row.name}”` : "row " + numberText(row.number);
+    const warning = "Remove " + description + "? This permanently deletes the customer details and" +
+      (row.uploaded ? " uploaded PDF label" : " any row data") + ". This cannot be undone."; 
+    if (!window.confirm(warning)) return;
+    setBusy(true);
+    try {
+      await Promise.all([...pendingSaves.current]);
+      await request("/public-labels/slots/" + row.number, token, {method:"DELETE"});
+      const latest = await (await request("/public-labels/batch", token)).json();
+      setBatch(latest);
+      notify("Row " + numberText(row.number) + " removed.");
+    } catch (e) { fail(e); }
+    finally { setBusy(false); }
+  };
   const uploadOne = async (number, file, onlyMissing = false) => {
     if (!file || !/\.pdf$/i.test(file.name)) throw new Error("Choose a PDF file.");
     if (file.size > 10 * 1024 * 1024) throw new Error(file.name + " exceeds the 10 MB limit.");
@@ -339,6 +354,7 @@ export default function CustomerLabels() {
                   <button type="button" title="Drag to rearrange" aria-label={"Drag row " + numberText(row.number)} draggable={canMove} disabled={!canMove} onDragStart={e => {dragSource.current=row.number; e.dataTransfer.setData("text/plain",String(row.number)); e.dataTransfer.effectAllowed="move";}} onDragEnd={() => {dragSource.current=null;setDragOver(null);}}>&#8942;&#8942;</button>
                   <button type="button" title="Move up" aria-label={"Move row " + numberText(row.number) + " up"} disabled={!canMove || row.number===1} onClick={() => move(row.number,row.number-1)}>&#8593;</button>
                   <button type="button" title="Move down" aria-label={"Move row " + numberText(row.number) + " down"} disabled={!canMove || false} onClick={() => move(row.number,row.number+1)}>&#8595;</button>
+                  <button type="button" className="cl-remove-row" title="Remove row" aria-label={"Remove row " + numberText(row.number)} disabled={busy} onClick={() => removeRow(row)}>&#128465;</button>
                 </div></div></td>
                 <td className="cl-cell cl-recipient"><div className="cl-recipient-name">{editField(row,"name","Customer name",160,"Add customer")}</div>{editField(row,"company","Company / note",240,"Company / note")}</td>
                 <td className="cl-cell cl-address"><div>{editField(row,"address","Street address",600,"Street address",!addressEdit)}</div><div className="cl-address-details">{editField(row,"city_state","City & state",160,"City & state",!addressEdit)}{editField(row,"zip_code","ZIP code",30,"ZIP",!addressEdit)}<button type="button" className={"cl-note-button " + (row.notes ? "has-note" : "")} onClick={() => addNote(row)} title={row.notes || "Add note"}>{row.notes ? "View / Edit note" : "+ Add Note"}</button></div></td>
