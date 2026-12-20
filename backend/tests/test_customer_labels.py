@@ -1,0 +1,65 @@
+import io
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from fastapi import FastAPI, Request
+from fastapi.testclient import TestClient
+from pypdf import PdfWriter
+
+from app.routers import customer_labels_router as labels
+
+
+class CustomerLabelsTest(unittest.TestCase):
+    def test_shared_batches_and_private_pdfs(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(labels, "DB_PATH", Path(folder) / "labels.sqlite3"):
+            app = FastAPI()
+            app.include_router(labels.router)
+
+            @app.middleware("http")
+            async def test_staff(request: Request, call_next):
+                if request.headers.get("Authorization") == "Bearer staff":
+                    request.state.user_id = 1
+                    request.state.tenant_id = 20
+                if request.headers.get("Authorization") == "Bearer other-tenant":
+                    request.state.user_id = 2
+                    request.state.tenant_id = 21
+                return await call_next(request)
+
+            client = TestClient(app)
+            self.assertEqual(client.post("/label-batches", json={"title":"Test"}).status_code, 401)
+            staff = {"Authorization": "Bearer staff"}
+            created = client.post("/label-batches", json={"title":"Customer A"}, headers=staff)
+            self.assertEqual(created.status_code, 201)
+            share = {"X-Label-Token": created.json()["token"]}
+            other = client.post("/label-batches", json={"title":"Customer B"}, headers=staff).json()
+            other_share = {"X-Label-Token": other["token"]}
+            self.assertEqual(client.get("/label-batches", headers={"Authorization":"Bearer other-tenant"}).json(), [])
+            self.assertEqual(len(client.get("/label-batches", headers=staff).json()), 2)
+            data = client.get("/public-labels/batch", headers=share).json()
+            self.assertEqual([r["number"] for r in data["slots"]], list(range(1,51)))
+            self.assertEqual(client.get("/public-labels/batch").status_code, 404)
+            self.assertEqual(client.get("/public-labels/batch", headers={"X-Label-Token": share["X-Label-Token"][:-1] + ("0" if share["X-Label-Token"][-1] != "0" else "1")}).status_code, 404)
+            self.assertEqual(client.patch("/public-labels/slots/51", json={"name":"Invalid"}, headers=share).status_code, 404)
+            updated = client.patch("/public-labels/slots/1", json={"name":"Example","address":"Test address","courier":"USPS"}, headers=share)
+            self.assertEqual(updated.json()["courier"], "USPS")
+            writer = PdfWriter()
+            writer.add_blank_page(width=288, height=432)
+            buffer = io.BytesIO()
+            writer.write(buffer)
+            pdf = buffer.getvalue()
+            upload_headers = {**share, "Content-Type":"application/pdf"}
+            self.assertEqual(client.put("/public-labels/slots/1/pdf", content=b"invalid", headers=upload_headers).status_code, 422)
+            self.assertEqual(client.put("/public-labels/slots/1/pdf", content=pdf, headers=upload_headers).status_code, 200)
+            result = client.get("/public-labels/slots/1/pdf", headers=share)
+            self.assertEqual(result.content, pdf)
+            self.assertEqual(result.headers["cache-control"], "no-store")
+            self.assertEqual(client.get("/public-labels/slots/1/pdf", headers=other_share).status_code, 404)
+            self.assertEqual(client.get("/public-labels/slots/1/pdf").status_code, 404)
+            self.assertEqual(client.get("/public-labels/batch", headers=other_share).json()["slots"][0]["name"], "")
+            self.assertEqual(client.get("/public-labels/batch", headers=share).json()["slots"][0]["uploaded"], 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

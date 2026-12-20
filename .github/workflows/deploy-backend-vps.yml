@@ -73,7 +73,7 @@ jobs:
           DATABASE_URL: "sqlite://"
         run: |
           python -m pip install httpx
-          python -m unittest tests.test_order_forwarding tests.test_etsy_workspace tests.test_service_takers tests.test_tenant_email_settings tests.test_email_test_errors -q
+          python -m unittest tests.test_order_forwarding tests.test_etsy_workspace tests.test_service_takers tests.test_tenant_email_settings tests.test_email_test_errors tests.test_customer_labels -q
 
 
 

@@ -66,6 +66,7 @@ from .routers.deployment_router import router as deployment_router
 from .routers.backups_router import router as backups_router
 from .routers.order_forwarding_router import router as order_forwarding_router
 from .routers.easypost_router import router as easypost_router
+from .routers.customer_labels_router import router as customer_labels_router
 from .services import order_forwarding
 from .services.backup_service import start_backup_scheduler, stop_backup_scheduler
 from .security import (
@@ -198,6 +199,7 @@ app.include_router(print_agent_router)
 app.include_router(backups_router)
 app.include_router(order_forwarding_router)
 app.include_router(easypost_router)
+app.include_router(customer_labels_router)
 app.router.add_event_handler("startup", realtime_hub.start)
 app.router.add_event_handler("shutdown", realtime_hub.stop)
 app.router.add_event_handler("startup", amazon_auto_sync_service.start)
@@ -2111,6 +2113,7 @@ def is_auth_exempt_path(path: str, method: str = "GET") -> bool:
         or clean_path.startswith("/assets")
         or clean_path.startswith("/favicon")
         or clean_path.startswith("/manifest")
+        or clean_path.startswith("/public-labels/")
         or clean_path.startswith("/public-live-chat")
         or clean_path.startswith("/website-analytics")
         or clean_path.startswith("/sw.js")
