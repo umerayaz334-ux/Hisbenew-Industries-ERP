@@ -277,6 +277,7 @@ def move_slot(payload: SlotMove, request: Request, response: Response):
     with db() as connection:
         connection.execute("BEGIN IMMEDIATE")
         batch_id = access_batch(connection, request)["id"]
+        actor = actor_name(request)
         if source != target:
             # Snapshot the affected rows in SQLite so PDFs and address fields move together.
             low, high = sorted((source, target))
@@ -291,6 +292,7 @@ def move_slot(payload: SlotMove, request: Request, response: Response):
                      FROM move_snapshot WHERE number=CASE WHEN s.number=? THEN ? ELSE s.number+? END)
                 WHERE s.batch_id=? AND s.number BETWEEN ? AND ?
             """, (target, source, step, batch_id, low, high))
+            audit(connection, batch_id, actor, "row_moved", source, "row", str(source), str(target))
         return {"slots": slots(connection, batch_id)}
 
 @router.get("/public-labels/batch")
