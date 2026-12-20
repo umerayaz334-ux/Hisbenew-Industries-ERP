@@ -221,8 +221,8 @@ export default function CustomerLabels() {
     if (!files.length || !batch) return;
     const mapped = new Map(), issues = [];
     for (const file of files) {
-      const match = file.name.match(/^(0?[1-9]|[1-4][0-9]|50)(?:[ _-].*)?\.pdf$/i);
-      if (!match) { issues.push(file.name + ": use a number 01-50 at the start"); continue; }
+      const match = file.name.match(/^(\\d+)(?:[ _-].*)?\\.pdf$/i);
+      if (!match) { issues.push(file.name + ": start filename with its row number"); continue; }
       const number = Number(match[1]);
       if (mapped.has(number)) { issues.push(file.name + ": duplicate number " + numberText(number)); continue; }
       mapped.set(number, file);
