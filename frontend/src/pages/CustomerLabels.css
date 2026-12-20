@@ -239,3 +239,37 @@
   .cl-grid tbody tr td:nth-child(7){grid-column:1}
   .cl-title-actions{grid-template-columns:1fr 1fr}
 }
+
+
+/* Desktop keeps hover controls. Mobile reveals row actions only on explicit tap. */
+.cl-mobile-actions-toggle{display:none}
+@media(max-width:760px){
+  .cl-mobile-actions-toggle{
+    display:inline-flex;align-items:center;justify-content:center;
+    width:30px;height:28px;margin-left:auto;padding:0;
+    border:1px solid #e2e9df;border-radius:8px;
+    background:#f7faf5;color:#506653;font-size:17px;font-weight:800;letter-spacing:1px;
+  }
+  .cl-row-controls{width:100%;justify-content:flex-start;gap:8px}
+  .cl-reorder{
+    display:none!important;position:static;opacity:1;transform:none;
+    margin-left:0;padding:4px;box-shadow:0 3px 9px #243b2714
+  }
+  .cl-row-controls.cl-mobile-actions-open .cl-reorder{display:flex!important}
+  .cl-reorder button{width:30px;height:28px;font-size:13px}
+  .cl-reorder button[draggable=true]{display:none}
+  .cl-row-controls:not(.cl-mobile-actions-open) .cl-reorder{visibility:hidden}
+  .cl-modal-backdrop:has(.cl-modal iframe){padding:0;align-items:stretch}
+  .cl-modal:has(iframe){
+    width:100%;height:100dvh;max-height:100dvh;
+    border:0;border-radius:0;box-shadow:none
+  }
+  .cl-modal:has(iframe)>header{
+    position:sticky;top:0;z-index:2;display:grid;
+    grid-template-columns:minmax(0,1fr) auto auto;
+    gap:6px;padding:10px 9px;border-bottom:1px solid #e5ebe3;background:#fff
+  }
+  .cl-modal:has(iframe)>header h2{grid-column:1/-1;font-size:15px}
+  .cl-modal:has(iframe)>header .cl-button{padding:8px 10px;font-size:11px}
+  .cl-modal:has(iframe)>iframe{display:block;width:100%;height:calc(100dvh - 75px);min-height:0;flex:1;background:#f1f4ef}
+}
