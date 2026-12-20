@@ -146,3 +146,5 @@ jobs:
           } finally { Pop-Location }
 
 # Shipping-label backend deployment: process identity is logged before any listener restart.
+
+# Deployment validates the listener executable path if WMI command-line access is restricted.
