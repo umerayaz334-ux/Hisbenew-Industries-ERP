@@ -275,13 +275,7 @@ export default function CustomerLabels() {
     <header className="cl-header">
       <a href="/labels" className="cl-brand"><span className="cl-mark">H</span><span>Hisbenew <small>SHIPPING LABELS</small></span></a>
       <div className="cl-header-actions">
-        {token && erpToken && <a className="cl-button cl-light" href="/labels?view=lists">Batch lists</a>}
-        {batch && erpToken && !isPublic && <button className="cl-button cl-light" onClick={publish} disabled={busy}>Publish main link</button>}
-        {batch && <>
-          <button className="cl-button cl-light" onClick={() => copy()}>Copy link</button>
-          <button className="cl-button cl-primary" disabled={busy} onClick={() => bulkInput.current.click()}>Bulk upload PDFs</button>
-          <input hidden ref={bulkInput} type="file" accept=".pdf,application/pdf" multiple onChange={uploadBulk}/>
-        </>}
+        {batch ? <details className="cl-action-menu"><summary className="cl-button cl-primary">Actions ▾</summary><div className="cl-action-menu-panel">{token && erpToken && <a className="cl-button cl-light" href="/labels?view=lists">Batch lists</a>}{batch && erpToken && !isPublic && <button className="cl-button cl-light" onClick={publish} disabled={busy}>Publish main link</button>}<button className="cl-button cl-light" onClick={() => copy()}>Copy link</button><button className="cl-button cl-light" disabled={busy} onClick={() => bulkInput.current.click()}>Bulk upload PDFs</button><input hidden ref={bulkInput} type="file" accept=".pdf,application/pdf" multiple onChange={uploadBulk}/></div></details> : token && erpToken && <a className="cl-button cl-light" href="/labels?view=lists">Batch lists</a>}
       </div>
     </header>
     <main className="cl-main">
