@@ -33,7 +33,7 @@ class CustomerLabelsTest(unittest.TestCase):
             staff = {"Authorization": "Bearer staff"}
             created = client.post("/label-batches", json={"title":"Customer A"}, headers=staff)
             self.assertEqual(created.status_code, 201)
-            share = {"X-Label-Token": created.json()["token"]}
+            share = {"X-Label-Token": created.json()["token"], "X-Label-User": "Test User"}
             other = client.post("/label-batches", json={"title":"Customer B"}, headers=staff).json()
             other_share = {"X-Label-Token": other["token"]}
             self.assertEqual(client.get("/public-labels/default").status_code, 404)
@@ -45,10 +45,12 @@ class CustomerLabelsTest(unittest.TestCase):
             self.assertEqual(client.get("/label-batches", headers={"Authorization":"Bearer other-tenant"}).json(), [])
             self.assertEqual(len(client.get("/label-batches", headers=staff).json()), 2)
             data = client.get("/public-labels/batch", headers=share).json()
-            self.assertEqual([r["number"] for r in data["slots"]], list(range(1,51)))
+            self.assertEqual(data["slots"], [])
             self.assertEqual(client.get("/public-labels/batch").status_code, 404)
             self.assertEqual(client.get("/public-labels/batch", headers={"X-Label-Token": share["X-Label-Token"][:-1] + ("0" if share["X-Label-Token"][-1] != "0" else "1")}).status_code, 404)
             self.assertEqual(client.patch("/public-labels/slots/51", json={"name":"Invalid"}, headers=share).status_code, 404)
+            added = client.post("/public-labels/rows", headers=share)
+            self.assertEqual(added.json()["number"], 1)
             updated = client.patch("/public-labels/slots/1", json={"name":"Example","address":"Test address","courier":"USPS"}, headers=share)
             self.assertEqual(updated.json()["courier"], "USPS")
             writer = PdfWriter()
@@ -90,9 +92,9 @@ class CustomerLabelsTest(unittest.TestCase):
             book.save(xlsx)
             imported = client.post("/label-batches/import", data={"title":"Dispatch"}, files={"workbook":("sample.xlsx",xlsx.getvalue(),"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")}, headers=staff)
             self.assertEqual(imported.status_code, 201)
-            imported_header = {"X-Label-Token": imported.json()["token"]}
+            imported_header = {"X-Label-Token": imported.json()["token"], "X-Label-User": "Test User"}
             imported_rows = client.get("/public-labels/batch", headers=imported_header).json()["slots"]
-            self.assertEqual(len(imported_rows), 50)
+            self.assertEqual(len(imported_rows), 2)
             self.assertEqual(imported_rows[0]["zip_code"], "02852")
             self.assertEqual(imported_rows[0]["company"], "Example Co")
             self.assertEqual(client.put("/public-labels/slots/1/pdf", content=pdf, headers={**imported_header,"Content-Type":"application/pdf"}).status_code, 200)
