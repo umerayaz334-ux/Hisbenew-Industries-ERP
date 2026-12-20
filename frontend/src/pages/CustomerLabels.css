@@ -273,3 +273,23 @@
   .cl-modal:has(iframe)>header .cl-button{padding:8px 10px;font-size:11px}
   .cl-modal:has(iframe)>iframe{display:block;width:100%;height:calc(100dvh - 75px);min-height:0;flex:1;background:#f1f4ef}
 }
+
+
+/* Mobile row number is the quiet tap target; no permanent ellipsis/action clutter. */
+@media(max-width:760px){
+  .cl-row-controls{justify-content:flex-start!important;gap:8px!important}
+  .cl-desktop-number{display:none!important}
+  .cl-mobile-actions-toggle{
+    display:inline-flex!important;flex:0 0 auto;align-items:center;justify-content:center;
+    min-width:38px;height:30px;margin:0!important;padding:4px 9px!important;
+    border:1px solid #e3eae0!important;border-radius:8px!important;
+    background:#f1f5ef!important;color:#526c56!important;
+    font:800 12px/1 Inter,"Segoe UI",Arial,sans-serif!important;
+    letter-spacing:0!important;cursor:pointer
+  }
+  .cl-row-controls.cl-mobile-actions-open .cl-mobile-actions-toggle{
+    border-color:#a9c5a6!important;background:#e8f2e6!important;color:#28583a!important
+  }
+  .cl-reorder{margin-left:0!important}
+  .cl-reorder button.cl-remove-row{min-width:34px}
+}
