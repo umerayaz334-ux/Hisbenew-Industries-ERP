@@ -315,8 +315,8 @@ async def upload_pdf(number: int, request: Request, response: Response, only_mis
     slot_number(number)
     with db() as connection:
         batch_id = access_batch(connection, request)["id"]
-        if only_missing and slots(connection, batch_id)[number - 1]["uploaded"]:
-            return {**slots(connection, batch_id)[number - 1], "skipped": True}
+        if only_missing and (lambda row: row is not None and row["pdf"] is not None)(connection.execute("SELECT pdf FROM slots WHERE batch_id=? AND number=?", (batch_id, number)).fetchone()):
+            return {"number": number, "uploaded": True, "skipped": True}
     if request.headers.get("Content-Type", "").split(";")[0].lower() != "application/pdf":
         raise HTTPException(415, "Only PDF labels are accepted.")
     if request.headers.get("Content-Length", "").isdigit() and int(request.headers["Content-Length"]) > MAX_PDF_BYTES:
@@ -334,7 +334,7 @@ async def upload_pdf(number: int, request: Request, response: Response, only_mis
         cursor = connection.execute("UPDATE slots SET pdf=?,filename=? WHERE batch_id=? AND number=?"
                                     + (" AND pdf IS NULL" if only_missing else ""),
                                     (bytes(content), filename, batch_id, number))
-        return {**slots(connection, batch_id)[number - 1], "skipped": bool(only_missing and cursor.rowcount == 0)}
+        return {**next((row for row in slots(connection, batch_id) if row["number"] == number), {"number": number}), "skipped": bool(only_missing and cursor.rowcount == 0)}
 
 
 @router.get("/public-labels/slots/{number}/pdf")
