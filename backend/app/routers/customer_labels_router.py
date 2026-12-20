@@ -78,9 +78,12 @@ def db():
               batch_id TEXT NOT NULL REFERENCES batches(id) ON DELETE CASCADE,
               number INTEGER NOT NULL, name TEXT NOT NULL DEFAULT '', company TEXT NOT NULL DEFAULT '',
               address TEXT NOT NULL DEFAULT '', city_state TEXT NOT NULL DEFAULT '', zip_code TEXT NOT NULL DEFAULT '',
-              address_check TEXT NOT NULL DEFAULT '', courier TEXT NOT NULL DEFAULT '', pdf BLOB, filename TEXT,
-              PRIMARY KEY(batch_id,number))""")
-            connection.execute("INSERT INTO slots_dynamic SELECT batch_id,number,name,company,address,city_state,zip_code,address_check,courier,pdf,filename FROM slots WHERE TRIM(name)<>'' OR TRIM(address)<>'' OR TRIM(company)<>'' OR pdf IS NOT NULL")
+              address_check TEXT NOT NULL DEFAULT '', courier TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '',
+              pdf BLOB, filename TEXT, PRIMARY KEY(batch_id,number))""")
+            old_columns = {row["name"] for row in connection.execute("PRAGMA table_info(slots)")}
+            copy_fields = ["batch_id", "number", "name", "company", "address", "city_state", "zip_code", "address_check", "courier", "pdf", "filename"]
+            select_fields = [field if field in old_columns else "'' AS " + field for field in copy_fields]
+            connection.execute("INSERT INTO slots_dynamic (" + ",".join(copy_fields) + ") SELECT " + ",".join(select_fields) + " FROM slots WHERE TRIM(name)<>'' OR TRIM(address)<>'' OR pdf IS NOT NULL")
             connection.execute("DROP TABLE slots")
             connection.execute("ALTER TABLE slots_dynamic RENAME TO slots")
         existing = {row["name"] for row in connection.execute("PRAGMA table_info(slots)")}
