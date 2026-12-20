@@ -48,7 +48,7 @@ class CustomerLabelsTest(unittest.TestCase):
             self.assertEqual(data["slots"], [])
             self.assertEqual(client.get("/public-labels/batch").status_code, 404)
             self.assertEqual(client.get("/public-labels/batch", headers={"X-Label-Token": share["X-Label-Token"][:-1] + ("0" if share["X-Label-Token"][-1] != "0" else "1")}).status_code, 404)
-            self.assertEqual(client.patch("/public-labels/slots/51", json={"name":"Invalid"}, headers=share).status_code, 404)
+            self.assertEqual(client.patch("/public-labels/slots/0", json={"name":"Invalid"}, headers=share).status_code, 404)
             added = client.post("/public-labels/rows", headers=share)
             self.assertEqual(added.json()["number"], 1)
             updated = client.patch("/public-labels/slots/1", json={"name":"Example","address":"Test address","courier":"USPS"}, headers=share)
