@@ -273,6 +273,9 @@ export default function CustomerLabels() {
   const customerCount = rows.filter(row => row.name || row.address).length;
   const assigned = rows.filter(row => row.courier).length;
   const editField = (row, key, label, max, placeholder = "") => <input value={row[key] || ""} maxLength={max} placeholder={placeholder} aria-label={label+" "+numberText(row.number)} onChange={e => change(row.number,{[key]:e.target.value})} onFocus={e => {e.target.dataset.original=e.target.value;}} onBlur={e => {if(e.target.dataset.original!==e.target.value) save(row.number,key,e.target.value);}}/>;
+  const saveName = (event) => { event.preventDefault(); const value = nameDraft.trim(); if (!value) return; try { sessionStorage.setItem("hisbenew.labels.actor", value); } catch {} setUserName(value); };
+  const addNote = async (row) => { const value = window.prompt("Add or update note for " + (row.name || ("row " + numberText(row.number))), row.notes || ""); if (value === null) return; change(row.number, {notes:value}); await save(row.number, "notes", value); };
+  const loadHistory = async () => { try { const query = historyFilter.trim() ? "?actor=" + encodeURIComponent(historyFilter.trim()) : ""; const data = await (await request("/public-labels/history" + query, token)).json(); setHistory(data.entries || []); setHistoryOpen(true); } catch(e) { fail(e); } };
   const visible = rows.filter(row =>
     (carrier === "All" || row.courier === carrier) &&
     (status === "All" || (status === "Uploaded" ? row.uploaded : !row.uploaded)) &&
