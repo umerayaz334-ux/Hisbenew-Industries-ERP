@@ -70,6 +70,7 @@ export default function CustomerLabels() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [downloadingRow, setDownloadingRow] = useState(null);
   const [preview, setPreview] = useState(null);
   const bulkInput = useRef(null);
   const excelInput = useRef(null);
@@ -276,15 +277,29 @@ export default function CustomerLabels() {
     finally { setBusy(false); }
   };
   const openPdf = async (row, download) => {
+    if (download && downloadingRow !== null) return;
+    if (download) { setDownloadingRow(row.number); notify("Preparing label " + numberText(row.number) + " for download…"); }
     try {
       const response = await request("/public-labels/slots/" + row.number + "/pdf", token);
-      const url = URL.createObjectURL(await response.blob());
+      const blob = await response.blob();
+      if (!blob.size || (blob.type && !blob.type.includes("pdf") && blob.type !== "application/octet-stream")) {
+        throw new Error("The server did not return a valid PDF. Please try again.");
+      }
+      const url = URL.createObjectURL(blob);
       if (download) {
         const a = document.createElement("a");
-        a.href = url; a.download = numberText(row.number) + ".pdf"; a.click();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-      } else setPreview({ url, number: row.number });
+        a.href = url; a.download = "Label-" + numberText(row.number) + ".pdf";
+        a.style.display = "none";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        notify("Download started: Label " + numberText(row.number) + ".");
+        window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+      } else {
+        setPreview({ url, number: row.number });
+      }
     } catch (e) { fail(e); }
+    finally { if (download) setDownloadingRow(null); }
   };
   const rows = batch?.slots || [];
   const canMove = !busy && carrier === "All" && status === "All" && !search;
@@ -368,7 +383,7 @@ export default function CustomerLabels() {
                 <td className="cl-cell cl-note-cell">{editField(row,"notes","Note",1000,"Add note…")}</td>
                 <td className="cl-cell"><div className="cl-courier-cell">{cleanCourier(row.courier) ? <span className={"cl-carrier-thumb cl-carrier-"+cleanCourier(row.courier).toLowerCase().replace(/[^a-z]/g,"")} title={cleanCourier(row.courier)}>{carrierLogo[cleanCourier(row.courier)] && <img src={carrierLogo[cleanCourier(row.courier)]} alt="" onError={e=>{e.currentTarget.style.display="none";}}/>}<span>{cleanCourier(row.courier) === "Royal Mail" ? "RM" : cleanCourier(row.courier).slice(0,2).toUpperCase()}</span></span> : <span className="cl-carrier-empty">—</span>}{editingCourier === row.number ? <select autoFocus value={cleanCourier(row.courier)} aria-label={"Courier "+numberText(row.number)} onChange={e => {change(row.number,{courier:e.target.value});save(row.number,"courier",e.target.value);setEditingCourier(null);}} onBlur={() => setEditingCourier(null)}><option value="">Select courier</option>{carriers.map(c => <option key={c}>{c}</option>)}</select> : <><strong>{cleanCourier(row.courier) || "Not selected"}</strong><button type="button" className="cl-icon-edit" title="Change courier" aria-label="Edit courier" onClick={() => setEditingCourier(row.number)}>✎</button></>}</div></td>
                 <td className="cl-file-cell"><div className={row.uploaded ? "cl-file cl-ready" : "cl-file"}>{row.uploaded ? "\u2713 " + row.filename : "No PDF"}</div><label className={"cl-upload " + (busy ? "cl-disabled" : "")}>{row.uploaded ? "Replace" : "+ Upload"}<input type="file" hidden accept=".pdf,application/pdf" disabled={busy} onChange={e => uploadSingle(row,e)}/></label></td>
-                <td><div className="cl-actions"><button className="cl-button cl-light" disabled={!row.uploaded} onClick={() => openPdf(row,false)}>Preview</button><button className="cl-button cl-light" disabled={!row.uploaded} onClick={() => openPdf(row,true)}>Download</button></div></td>
+                <td><div className="cl-actions"><button className="cl-button cl-light" disabled={!row.uploaded} onClick={() => openPdf(row,false)}>Preview</button><button className="cl-button cl-light cl-download-button" disabled={!row.uploaded || downloadingRow !== null} aria-busy={downloadingRow===row.number} onClick={() => openPdf(row,true)}>{downloadingRow===row.number ? <><span className="cl-spinner" aria-hidden="true"/> Preparing…</> : "↓ Download"}</button></div></td>
               </tr>)}</tbody>
             </table>
             {!visible.length && <div className="cl-empty">No labels match these filters.</div>}
