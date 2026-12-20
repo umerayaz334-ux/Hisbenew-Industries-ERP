@@ -366,3 +366,15 @@
     -webkit-overflow-scrolling:touch
   }
 }
+
+
+/* Clear feedback while the authenticated PDF is fetched and saved. */
+.cl-download-button{min-width:94px}
+.cl-download-button[aria-busy="true"]{opacity:.78;cursor:progress}
+.cl-spinner{
+  display:inline-block;width:12px;height:12px;flex:0 0 12px;
+  border:2px solid currentColor;border-right-color:transparent;
+  border-radius:50%;animation:cl-download-spin .7s linear infinite
+}
+@keyframes cl-download-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.cl-spinner{animation:none}}
