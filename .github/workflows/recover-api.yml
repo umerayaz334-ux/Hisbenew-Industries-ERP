@@ -62,6 +62,39 @@ jobs:
             $o = Invoke-WebRequest 'https://api.hisbenew.com/public-labels/default' -Method Options -UseBasicParsing -TimeoutSec 15 -Headers @{ Origin=$origin; 'Access-Control-Request-Method'='GET'; 'Access-Control-Request-Headers'='x-label-token,x-label-user' }
             Write-Output ("OPTIONS status=" + $o.StatusCode + " allow-origin=" + $o.Headers['Access-Control-Allow-Origin'] + " allow-methods=" + $o.Headers['Access-Control-Allow-Methods'] + " allow-headers=" + $o.Headers['Access-Control-Allow-Headers'])
           } catch { Write-Output ("OPTIONS network/error=" + $_.Exception.Message) }
+      - name: Restart only the Hisbenew ERP scheduled backend task
+        shell: powershell
+        run: |
+          $tasks = @(Get-ScheduledTask | Where-Object {
+            $_.Actions | Where-Object { $_.Execute -match 'cmd|powershell' -and ($_.Arguments + ' ' + $_.Execute) -match 'start_backend_daemon\.bat' }
+          })
+          if ($tasks.Count -ne 1) {
+            Get-ScheduledTask | Where-Object { $_.TaskName -match 'Hisbenew|ERP|backend' } | ForEach-Object {
+              Write-Output ("Candidate task: " + $_.TaskName + " state=" + $_.State)
+              $_.Actions | ForEach-Object { Write-Output ("  action=" + $_.Execute + " " + $_.Arguments) }
+            }
+            throw "Expected exactly one Hisbenew ERP backend task; found $($tasks.Count)."
+          }
+          $task = $tasks[0]
+          Write-Output ("Restarting task: " + $task.TaskName + " state=" + $task.State)
+          if ($task.State -eq 'Running') { Stop-ScheduledTask -TaskName $task.TaskName -TaskPath $task.TaskPath; Start-Sleep -Seconds 2 }
+          Start-ScheduledTask -TaskName $task.TaskName -TaskPath $task.TaskPath
+          for ($i=0; $i -lt 30; $i++) {
+            Start-Sleep -Seconds 2
+            try {
+              $h = Invoke-WebRequest 'http://127.0.0.1:8000/health' -UseBasicParsing -TimeoutSec 3
+              if ($h.StatusCode -eq 200) { Write-Output ("Local API healthy: HTTP " + $h.StatusCode + "; task state=" + (Get-ScheduledTask -TaskName $task.TaskName -TaskPath $task.TaskPath).State); break }
+            } catch { }
+            if ($i -eq 29) {
+              Write-Output ("Task last result: " + (Get-ScheduledTaskInfo -TaskName $task.TaskName -TaskPath $task.TaskPath).LastTaskResult)
+              if (Test-Path 'C:\HisbenewERP\operations\api.err.log') { Get-Content 'C:\HisbenewERP\operations\api.err.log' -Tail 80 }
+              throw "Scheduled ERP backend task did not restore local API health."
+            }
+          }
+          try {
+            $p = Invoke-WebRequest 'https://api.hisbenew.com/health' -UseBasicParsing -TimeoutSec 15
+            Write-Output ("Public API healthy: HTTP " + $p.StatusCode)
+          } catch { throw ("Local API is up but public API proxy is still unhealthy: " + $_.Exception.Message) }
       - name: Inspect API and restore a missing backend process
         shell: powershell
         run: ./scripts/recover-api.ps1
