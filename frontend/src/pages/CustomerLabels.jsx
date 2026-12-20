@@ -44,6 +44,7 @@ const linkFor = (token) => location.origin + "/labels#batch=" + token;
 async function request(path, token, options = {}, staff = false) {
   const headers = new Headers(options.headers);
   headers.set(staff ? "Authorization" : "X-Label-Token", staff ? "Bearer " + token : token);
+  try { const actor = sessionStorage.getItem("hisbenew.labels.actor") || ""; if (actor) headers.set("X-Label-User", actor); } catch {}
   const response = await fetch(API_BASE_URL + path, { ...options, headers, cache: "no-store" });
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
@@ -74,6 +75,13 @@ export default function CustomerLabels() {
   const [dragOver, setDragOver] = useState(null);
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasteText, setPasteText] = useState("");
+  const [userName, setUserName] = useState(() => { try { return sessionStorage.getItem("hisbenew.labels.actor") || ""; } catch { return ""; } });
+  const [nameDraft, setNameDraft] = useState("");
+  const [addressEdit, setAddressEdit] = useState(false);
+  const [editingCourier, setEditingCourier] = useState(null);
+  const [history, setHistory] = useState([]);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyFilter, setHistoryFilter] = useState("");
   const erpToken = getAccessToken();
 
   useEffect(() => {
