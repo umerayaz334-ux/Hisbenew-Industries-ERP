@@ -32,7 +32,7 @@ function parseExcelPaste(text) {
 }
 const numberText = (n) => String(n).padStart(2, "0");
 // Imported rows can contain escaped newline markers instead of an actual courier name.
-const cleanCourier = (value) => String(value || "").replace(/\\+[nr]/gi, " ").replace(/[\\r\\n]+/g, " ").replace(/\s+/g, " ").trim();
+const cleanCourier = (value) => { const text = String(value || "").replace(/\\+[nr]/gi, " ").replace(/[\\r\\n]+/g, " ").replace(/\s+/g, " ").trim(); return carriers.find(name => name.toLowerCase() === text.toLowerCase()) || ""; };
 const recentKey = "hisbenew.labels.recent.v1";
 const getToken = () => {
   const explicit = new URLSearchParams(location.hash.slice(1)).get("batch");
