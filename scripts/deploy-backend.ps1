@@ -132,6 +132,7 @@ function Restart-Backend {
                 $process = Get-CimInstance Win32_Process -Filter "ProcessId=$backendProcessId"
                 $parent = Get-CimInstance Win32_Process -Filter "ProcessId=$($process.ParentProcessId)"
                 $expectedPython = [regex]::Escape($pythonPath)
+                Write-Host "Port 8000 listener diagnostic: PID=$backendProcessId; Name=$($process.Name); ExecutablePath=$($process.ExecutablePath); CommandLine=$($process.CommandLine); ParentPID=$($process.ParentProcessId); ParentCommandLine=$($parent.CommandLine); ExpectedPython=$pythonPath"
                 if ($backendProcessId -le 4 -or $process.CommandLine -notmatch 'uvicorn\s+app\.main:app' -or
                     ($process.CommandLine -notmatch $expectedPython -and $parent.CommandLine -notmatch $expectedPython)) {
                     throw "Port 8000 belongs to an unverified process; refusing to stop PID $backendProcessId."
