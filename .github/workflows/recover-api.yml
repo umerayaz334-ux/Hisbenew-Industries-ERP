@@ -69,3 +69,5 @@ jobs:
         if: inputs.install_recovery == true
         shell: powershell
         run: ./scripts/install-api-recovery.ps1
+
+# Diagnostic-only workflow: never interrupt a healthy ERP API on a normal push.
