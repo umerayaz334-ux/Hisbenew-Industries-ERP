@@ -32,22 +32,23 @@ class SlotUpdate(BaseModel):
     city_state: str | None = Field(default=None, max_length=160)
     zip_code: str | None = Field(default=None, max_length=30)
     address_check: str | None = Field(default=None, max_length=240)
+    notes: str | None = Field(default=None, max_length=1000)
 
 class ImportRow(SlotUpdate):
-    number: int = Field(ge=1, le=50)
+    number: int = Field(ge=1)
 
 
 class BatchCreate(BaseModel):
     title: str = Field(min_length=1, max_length=120)
-    rows: list[ImportRow] = Field(default_factory=list, max_length=50)
+    rows: list[ImportRow] = Field(default_factory=list)
 
 
 class SlotMove(BaseModel):
-    source: int = Field(ge=1, le=50)
-    target: int = Field(ge=1, le=50)
+    source: int = Field(ge=1)
+    target: int = Field(ge=1)
 
 
-EXTRA_FIELDS = ("company", "city_state", "zip_code", "address_check")
+EXTRA_FIELDS = ("company", "city_state", "zip_code", "address_check", "notes")
 
 
 @contextmanager
@@ -64,13 +65,32 @@ def db():
           CREATE TABLE IF NOT EXISTS label_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
           CREATE TABLE IF NOT EXISTS slots (
             batch_id TEXT NOT NULL REFERENCES batches(id) ON DELETE CASCADE,
-            number INTEGER NOT NULL CHECK(number BETWEEN 1 AND 50),
-            name TEXT NOT NULL DEFAULT '', address TEXT NOT NULL DEFAULT '',
-            courier TEXT NOT NULL DEFAULT '', pdf BLOB, filename TEXT,
-            PRIMARY KEY(batch_id, number)
+            number INTEGER NOT NULL,
+            name TEXT NOT NULL DEFAULT '', company TEXT NOT NULL DEFAULT '',
+            address TEXT NOT NULL DEFAULT '', city_state TEXT NOT NULL DEFAULT '', zip_code TEXT NOT NULL DEFAULT '',
+            address_check TEXT NOT NULL DEFAULT '', courier TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '',
+            pdf BLOB, filename TEXT, PRIMARY KEY(batch_id, number)
           );
         """)
+        sql_row = connection.execute("SELECT sql FROM sqlite_master WHERE type=? AND name=?", ("table", "slots")).fetchone()
+        if sql_row and "BETWEEN 1 AND 50" in (sql_row["sql"] or ""):
+            connection.execute("""CREATE TABLE slots_dynamic (
+              batch_id TEXT NOT NULL REFERENCES batches(id) ON DELETE CASCADE,
+              number INTEGER NOT NULL, name TEXT NOT NULL DEFAULT '', company TEXT NOT NULL DEFAULT '',
+              address TEXT NOT NULL DEFAULT '', city_state TEXT NOT NULL DEFAULT '', zip_code TEXT NOT NULL DEFAULT '',
+              address_check TEXT NOT NULL DEFAULT '', courier TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '',
+              pdf BLOB, filename TEXT, PRIMARY KEY(batch_id,number))""")
+            old_columns = {row["name"] for row in connection.execute("PRAGMA table_info(slots)")}
+            copy_fields = ["batch_id", "number", "name", "company", "address", "city_state", "zip_code", "address_check", "courier", "pdf", "filename"]
+            select_fields = [field if field in old_columns else "'' AS " + field for field in copy_fields]
+            connection.execute("INSERT INTO slots_dynamic (" + ",".join(copy_fields) + ") SELECT " + ",".join(select_fields) + " FROM slots WHERE TRIM(name)<>'' OR TRIM(company)<>'' OR TRIM(address)<>'' OR TRIM(city_state)<>'' OR TRIM(zip_code)<>'' OR TRIM(address_check)<>'' OR TRIM(courier)<>'' OR pdf IS NOT NULL")
+            connection.execute("DROP TABLE slots")
+            connection.execute("ALTER TABLE slots_dynamic RENAME TO slots")
         existing = {row["name"] for row in connection.execute("PRAGMA table_info(slots)")}
+        connection.execute("""CREATE TABLE IF NOT EXISTS label_audit (
+          id INTEGER PRIMARY KEY AUTOINCREMENT, batch_id TEXT NOT NULL REFERENCES batches(id) ON DELETE CASCADE,
+          actor TEXT NOT NULL, action TEXT NOT NULL, row_number INTEGER, field TEXT, old_value TEXT, new_value TEXT,
+          created TEXT NOT NULL)""")
         if set(EXTRA_FIELDS) - existing:
             with connection:
                 connection.execute("BEGIN IMMEDIATE")
@@ -112,13 +132,27 @@ def access_batch(connection, request: Request):
 
 
 def slot_number(number: int):
-    if not 1 <= number <= 50:
-        raise HTTPException(404, "Label number must be 01 to 50.")
+    if number < 1:
+        raise HTTPException(404, "Invalid label number.")
+
+
+def actor_name(request: Request) -> str:
+    actor = request.headers.get("X-Label-User", "").strip()
+    if not actor or len(actor) > 80:
+        raise HTTPException(400, "Enter your name before editing this shipping list.")
+    return actor
+
+
+def audit(connection, batch_id, actor, action, row_number=None, field=None, old_value=None, new_value=None):
+    connection.execute(
+        "INSERT INTO label_audit(batch_id,actor,action,row_number,field,old_value,new_value,created) VALUES(?,?,?,?,?,?,?,?)",
+        (batch_id, actor, action, row_number, field, old_value, new_value, datetime.now(timezone.utc).isoformat())
+    )
 
 
 def slots(connection, batch_id):
     rows = connection.execute(
-        """SELECT number,name,company,address,city_state,zip_code,address_check,courier,filename,pdf IS NOT NULL AS uploaded
+        """SELECT number,name,company,address,city_state,zip_code,address_check,courier,notes,filename,pdf IS NOT NULL AS uploaded
            FROM slots WHERE batch_id=? ORDER BY number""", (batch_id,)
     ).fetchall()
     return [dict(row) for row in rows]
@@ -172,14 +206,12 @@ def create_batch(payload: BatchCreate, request: Request, response: Response):
     with db() as connection:
         connection.execute("INSERT INTO batches(id,title,scope,created) VALUES(?,?,?,?)",
                            (batch_id, title, scope, datetime.now(timezone.utc).isoformat()))
-        connection.executemany("INSERT INTO slots(batch_id,number) VALUES(?,?)",
-                               [(batch_id, number) for number in range(1, 51)])
         for row in payload.rows:
             values = row.model_dump(exclude_none=True, exclude={"number"})
             if values:
                 columns = ", ".join(f"{field}=?" for field in values)
-                connection.execute(f"UPDATE slots SET {columns} WHERE batch_id=? AND number=?",
-                                   (*[value.strip() for value in values.values()], batch_id, row.number))
+                connection.execute(f"INSERT INTO slots(batch_id,number,{', '.join(values.keys())}) VALUES(?,?,{','.join('?' for _ in values)})",
+                                   (batch_id, row.number, *[value.strip() for value in values.values()]))
     return {"id": batch_id, "title": title, "token": token_for(batch_id)}
 
 
@@ -210,7 +242,7 @@ def rows_from_workbook(content: bytes):
                 if not values[mapping["number"]]:
                     continue
                 if not values[mapping["number"]].isdigit():
-                    raise ValueError("Each customer needs a numbered row from 01 to 50.")
+                    raise ValueError("Each customer needs a positive row number.")
                 item = {"number": int(values[mapping["number"]])}
                 for field, index in mapping.items():
                     if field == "number":
@@ -245,21 +277,36 @@ def move_slot(payload: SlotMove, request: Request, response: Response):
     with db() as connection:
         connection.execute("BEGIN IMMEDIATE")
         batch_id = access_batch(connection, request)["id"]
+        actor = actor_name(request)
         if source != target:
-            # Snapshot the affected rows in SQLite so PDFs and address fields move together.
-            low, high = sorted((source, target))
-            connection.execute("CREATE TEMP TABLE move_snapshot AS SELECT * FROM slots WHERE batch_id=? AND number BETWEEN ? AND ?",
-                               (batch_id, low, high))
-            step = 1 if source < target else -1
-            connection.execute("""
-                UPDATE slots AS s
-                SET (name,company,address,city_state,zip_code,address_check,courier,pdf,filename) =
-                    (SELECT name,company,address,city_state,zip_code,address_check,courier,pdf,
-                            CASE WHEN pdf IS NULL THEN NULL ELSE printf('%02d.pdf',s.number) END
-                     FROM move_snapshot WHERE number=CASE WHEN s.number=? THEN ? ELSE s.number+? END)
-                WHERE s.batch_id=? AND s.number BETWEEN ? AND ?
-            """, (target, source, step, batch_id, low, high))
+            source_row = connection.execute(
+                "SELECT 1 FROM slots WHERE batch_id=? AND number=?", (batch_id, source)
+            ).fetchone()
+            if source_row is None:
+                raise HTTPException(404, "Source row does not exist.")
+            target_row = connection.execute(
+                "SELECT 1 FROM slots WHERE batch_id=? AND number=?", (batch_id, target)
+            ).fetchone()
+            if target_row is not None:
+                connection.execute(
+                    "UPDATE slots SET number=-1 WHERE batch_id=? AND number=?", (batch_id, source)
+                )
+                connection.execute(
+                    "UPDATE slots SET number=?, filename=CASE WHEN pdf IS NULL THEN filename ELSE printf('%02d.pdf',?) END WHERE batch_id=? AND number=?",
+                    (source, source, batch_id, target)
+                )
+                connection.execute(
+                    "UPDATE slots SET number=?, filename=CASE WHEN pdf IS NULL THEN filename ELSE printf('%02d.pdf',?) END WHERE batch_id=? AND number=-1",
+                    (target, target, batch_id)
+                )
+            else:
+                connection.execute(
+                    "UPDATE slots SET number=?, filename=CASE WHEN pdf IS NULL THEN filename ELSE printf('%02d.pdf',?) END WHERE batch_id=? AND number=?",
+                    (target, target, batch_id, source)
+                )
+            audit(connection, batch_id, actor, "row_moved", source, "row", str(source), str(target))
         return {"slots": slots(connection, batch_id)}
+
 
 @router.get("/public-labels/batch")
 def read_batch(request: Request, response: Response):
@@ -269,18 +316,60 @@ def read_batch(request: Request, response: Response):
         return {"title": batch["title"], "slots": slots(connection, batch["id"])}
 
 
+@router.get("/public-labels/history")
+def label_history(request: Request, response: Response, actor: str = ""):
+    response.headers.update(PRIVATE)
+    with db() as connection:
+        batch_id = access_batch(connection, request)["id"]
+        query = "SELECT actor,action,row_number,field,old_value,new_value,created FROM label_audit WHERE batch_id=?"
+        args = [batch_id]
+        if actor.strip():
+            query += " AND lower(actor)=lower(?)"
+            args.append(actor.strip())
+        query += " ORDER BY id DESC LIMIT 500"
+        return {"entries": [dict(row) for row in connection.execute(query, args).fetchall()]}
+
+
+@router.post("/public-labels/rows")
+def add_row(request: Request, response: Response):
+    response.headers.update(PRIVATE)
+    with db() as connection:
+        batch_id = access_batch(connection, request)["id"]
+        actor = actor_name(request)
+        number = connection.execute("SELECT COALESCE(MAX(number),0)+1 FROM slots WHERE batch_id=?", (batch_id,)).fetchone()[0]
+        connection.execute("INSERT INTO slots(batch_id,number) VALUES(?,?)", (batch_id, number))
+        audit(connection, batch_id, actor, "row_added", number, None, None, "Row " + str(number))
+        return {"number": number}
+
+@router.delete("/public-labels/slots/{number}")
+def delete_row(number: int, request: Request, response: Response):
+    response.headers.update(PRIVATE)
+    slot_number(number)
+    with db() as connection:
+        batch_id = access_batch(connection, request)["id"]
+        actor = actor_name(request)
+        connection.execute("DELETE FROM slots WHERE batch_id=? AND number=?", (batch_id, number))
+        audit(connection, batch_id, actor, "row_deleted", number, None, "Existing row", "Deleted")
+        return {"deleted": True}
 @router.patch("/public-labels/slots/{number}")
 def update_slot(number: int, payload: SlotUpdate, request: Request, response: Response):
     response.headers.update(PRIVATE)
     slot_number(number)
     with db() as connection:
         batch = access_batch(connection, request)
+        actor = actor_name(request)
         values = payload.model_dump(exclude_unset=True, exclude_none=True)
         if values:
+            previous = connection.execute("SELECT * FROM slots WHERE batch_id=? AND number=?", (batch["id"], number)).fetchone()
             columns = ", ".join(f"{field}=?" for field in values)
             connection.execute(f"UPDATE slots SET {columns} WHERE batch_id=? AND number=?",
                                (*[value.strip() for value in values.values()], batch["id"], number))
-        return slots(connection, batch["id"])[number - 1]
+            for field, value in values.items():
+                old = previous[field] if previous else ""
+                new = value.strip()
+                if str(old or "") != str(new or ""):
+                    audit(connection, batch["id"], actor, "field_updated", number, field, old, new)
+        return next((row for row in slots(connection, batch["id"]) if row["number"] == number), {"number": number})
 
 
 @router.put("/public-labels/slots/{number}/pdf")
@@ -289,8 +378,9 @@ async def upload_pdf(number: int, request: Request, response: Response, only_mis
     slot_number(number)
     with db() as connection:
         batch_id = access_batch(connection, request)["id"]
-        if only_missing and slots(connection, batch_id)[number - 1]["uploaded"]:
-            return {**slots(connection, batch_id)[number - 1], "skipped": True}
+        actor = actor_name(request)
+        if only_missing and (lambda row: row is not None and row["pdf"] is not None)(connection.execute("SELECT pdf FROM slots WHERE batch_id=? AND number=?", (batch_id, number)).fetchone()):
+            return {"number": number, "uploaded": True, "skipped": True}
     if request.headers.get("Content-Type", "").split(";")[0].lower() != "application/pdf":
         raise HTTPException(415, "Only PDF labels are accepted.")
     if request.headers.get("Content-Length", "").isdigit() and int(request.headers["Content-Length"]) > MAX_PDF_BYTES:
@@ -305,10 +395,12 @@ async def upload_pdf(number: int, request: Request, response: Response, only_mis
     filename = f"{number:02d}.pdf"
     with db() as connection:
         access_batch(connection, request)
-        cursor = connection.execute("UPDATE slots SET pdf=?,filename=? WHERE batch_id=? AND number=?"
-                                    + (" AND pdf IS NULL" if only_missing else ""),
-                                    (bytes(content), filename, batch_id, number))
-        return {**slots(connection, batch_id)[number - 1], "skipped": bool(only_missing and cursor.rowcount == 0)}
+        cursor = connection.execute("INSERT INTO slots(batch_id,number,pdf,filename) VALUES(?,?,?,?) ON CONFLICT(batch_id,number) DO UPDATE SET pdf=CASE WHEN ? THEN COALESCE(slots.pdf,excluded.pdf) ELSE excluded.pdf END, filename=CASE WHEN ? AND slots.pdf IS NOT NULL THEN slots.filename ELSE excluded.filename END",
+          (batch_id, number, bytes(content), filename, int(only_missing), int(only_missing)))
+        row = connection.execute("SELECT number,name,company,address,city_state,zip_code,address_check,courier,notes,filename,pdf IS NOT NULL AS uploaded FROM slots WHERE batch_id=? AND number=?", (batch_id,number)).fetchone()
+        if cursor.rowcount:
+            audit(connection, batch_id, actor, "pdf_uploaded", number, "pdf", None, filename)
+        return {**dict(row), "skipped": bool(only_missing and cursor.rowcount == 0)}
 
 
 @router.get("/public-labels/slots/{number}/pdf")
