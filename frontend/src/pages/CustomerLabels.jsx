@@ -293,7 +293,7 @@ export default function CustomerLabels() {
       <div className="cl-title">
         <div><h1>{batch ? batch.title : "Shipping labels"}</h1>
           <p>{batch ? "Shipping labels and customer details" : "Open a private shipping list or create a new customer batch."}</p></div>
-        {batch && <button className="cl-button cl-subtle" onClick={refresh} disabled={busy}>Refresh</button>}
+        {batch && <div className="cl-title-actions"><button className="cl-button cl-subtle" onClick={() => setAddressEdit(v => !v)} disabled={busy}>{addressEdit ? "Done editing addresses" : "✎ Edit addresses"}</button><button className="cl-button cl-subtle" onClick={loadHistory}>Change history</button><button className="cl-button cl-subtle" onClick={refresh} disabled={busy}>Refresh</button></div>}
       </div>
       {batch && <div className="cl-stat-grid cl-summary-strip">
         <div className="cl-stat"><span>Recipients</span><strong>{customerCount}<small> total</small></strong></div>
