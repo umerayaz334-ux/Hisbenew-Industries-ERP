@@ -288,6 +288,10 @@ export default function CustomerLabels() {
   const uploaded = rows.filter(row => row.uploaded).length;
   const customerCount = rows.filter(row => row.name || row.address).length;
   const assigned = rows.filter(row => row.courier).length;
+  const availableCarriers = carriers.filter(name => rows.some(row => row.courier === name));
+  useEffect(() => {
+    if (carrier !== "All" && !availableCarriers.includes(carrier)) setCarrier("All");
+  }, [carrier, rows]);
   const editField = (row, key, label, max, placeholder = "") => <input value={row[key] || ""} maxLength={max} placeholder={placeholder} aria-label={label+" "+numberText(row.number)} onChange={e => change(row.number,{[key]:e.target.value})} onFocus={e => {e.target.dataset.original=e.target.value;}} onBlur={e => {if(e.target.dataset.original!==e.target.value) save(row.number,key,e.target.value);}}/>;
   const saveName = (event) => { event.preventDefault(); const value = nameDraft.trim(); if (!value) return; try { sessionStorage.setItem("hisbenew.labels.actor", value); } catch {} setUserName(value); };
   const addNote = async (row) => { const value = window.prompt("Add or update note for " + (row.name || ("row " + numberText(row.number))), row.notes || ""); if (value === null) return; change(row.number, {notes:value}); await save(row.number, "notes", value); };
@@ -344,7 +348,7 @@ export default function CustomerLabels() {
             <div className="cl-tabs" aria-label="Label status">{["All", "Uploaded", "Missing"].map(s => <button key={s} className={status===s ? "active" : ""} onClick={() => setStatus(s)}>{s === "All" ? "All labels" : s}<span>{s === "All" ? rows.length : s === "Uploaded" ? uploaded : rows.length-uploaded}</span></button>)}</div>
             <div className="cl-search"><input placeholder="Search number, name, address..." aria-label="Search labels" value={search} onChange={e => setSearch(e.target.value)}/></div>
           </div>
-          <div className="cl-filters"><span>Courier</span>{["All", ...carriers, ""].map(c => <button className={carrier===c ? "selected" : ""} key={c || "unassigned"} onClick={() => setCarrier(c)}>{c || "Unassigned"}</button>)}</div>
+          <div className="cl-filters"><span>Courier</span>{["All", ...availableCarriers].map(c => <button className={carrier===c ? "selected" : ""} key={c} onClick={() => setCarrier(c)}>{c}</button>)}</div>
           <div className="cl-table-wrap">
             <table className="cl-table cl-grid"><thead>
               <tr><th>No.</th><th>Recipient</th><th>Shipping address</th><th>Courier</th><th>Label PDF</th><th>Actions</th></tr>
