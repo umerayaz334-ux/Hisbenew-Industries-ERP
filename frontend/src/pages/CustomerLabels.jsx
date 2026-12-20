@@ -20,7 +20,7 @@ function parseExcelPaste(text) {
     const cells = line.split("\t");
     const raw = cells[fields.indexOf("number")]?.trim();
     if (!raw) continue;
-    if (!/^\d{1,2}$/.test(raw) || Number(raw) < 1 || Number(raw) > 50) throw new Error("Use row numbers 01-50.");
+    if (!/^\d{1,2}$/.test(raw) || Number(raw) < 1 || false) throw new Error("Use row numbers 01-50.");
     const row = {number: Number(raw)};
     fields.forEach((field, i) => { if (field && field !== "number") row[field] = (cells[i] || "").trim(); });
     if (rows.some(r => r.number === row.number)) throw new Error("Duplicate row number " + raw);
@@ -291,9 +291,9 @@ export default function CustomerLabels() {
         {batch && <button className="cl-button cl-subtle" onClick={refresh} disabled={busy}>Refresh</button>}
       </div>
       {batch && <div className="cl-stat-grid">
-        <div className="cl-stat"><span>Recipients</span><strong>{customerCount}<small> / 50</small></strong></div>
+        <div className="cl-stat"><span>Recipients</span><strong>{customerCount}<small> total</small></strong></div>
         <div className="cl-stat"><span>Labels ready</span><strong className="cl-stat-ready">{uploaded}<small> / 50</small></strong><div className="cl-track"><i style={{width:(uploaded / 50 * 100) + "%"}}/></div></div>
-        <div className="cl-stat"><span>Awaiting PDF</span><strong>{50-uploaded}</strong></div>
+        <div className="cl-stat"><span>Awaiting PDF</span><strong>{Math.max(0, rows.length-uploaded)}</strong></div>
         <div className="cl-stat"><span>Courier assigned</span><strong>{assigned}<small> / 50</small></strong></div>
       </div>}
       {error && <div role="alert" className="cl-message cl-error">{error}</div>}
@@ -304,14 +304,14 @@ export default function CustomerLabels() {
             <h2>Customer batch lists</h2>
             <form onSubmit={create} className="cl-create">
               <input aria-label="Batch name" placeholder="Customer or shipment name" value={title} onChange={e => setTitle(e.target.value)} required maxLength={120}/>
-              <button className="cl-button cl-primary" disabled={busy || !title.trim()}>+ Create 50-label list</button>
+              <button className="cl-button cl-primary" disabled={busy || !title.trim()}>+ Create customer list</button>
               <button type="button" className="cl-button cl-light" disabled={busy} onClick={() => excelInput.current.click()}>Import Excel (.xlsx)</button>
               <input hidden type="file" accept=".xlsx" ref={excelInput} onChange={importExcel}/>
               <button type="button" className="cl-button cl-light" disabled={busy} onClick={() => {setPasteOpen(true); if (!title) setTitle("Customer Shipping List");}}>Paste Excel rows</button>
             </form>
             {pasteOpen && <div className="cl-import"><label htmlFor="cl-paste">Paste customer rows copied from Excel (including headers)</label><textarea id="cl-paste" value={pasteText} onChange={e => setPasteText(e.target.value)} rows={8} placeholder={"No.\tCustomer name\tCompany / note\tStreet address\tCity & state\tZIP code\tAddress check"}/><div className="cl-actions"><button className="cl-button cl-primary" onClick={create} disabled={busy || !title.trim() || !pasteText.trim()}>Import customer list</button><button className="cl-button cl-light" onClick={() => setPasteOpen(false)}>Cancel</button></div></div>}
             {lists.length ? lists.map(list => <div className="cl-batch" key={list.id}>
-              <div><strong>{list.title}</strong><small>{list.uploaded}/50 PDFs uploaded</small></div>
+              <div><strong>{list.title}</strong><small>{list.uploaded} PDFs uploaded</small></div>
               <a className="cl-button cl-light" href={"#batch=" + list.token}>Open list</a>
               <button className="cl-button cl-light" onClick={() => copy(list.token)}>Copy link</button>
             </div>) : <p className="cl-empty">No lists yet. Create a list to get started.</p>}
@@ -320,7 +320,7 @@ export default function CustomerLabels() {
       ) : batch ? <>
         <section className="cl-card">
           <div className="cl-toolbar">
-            <div className="cl-tabs" aria-label="Label status">{["All", "Uploaded", "Missing"].map(s => <button key={s} className={status===s ? "active" : ""} onClick={() => setStatus(s)}>{s === "All" ? "All labels" : s}<span>{s === "All" ? 50 : s === "Uploaded" ? uploaded : 50-uploaded}</span></button>)}</div>
+            <div className="cl-tabs" aria-label="Label status">{["All", "Uploaded", "Missing"].map(s => <button key={s} className={status===s ? "active" : ""} onClick={() => setStatus(s)}>{s === "All" ? "All labels" : s}<span>{s === "All" ? rows.length : s === "Uploaded" ? uploaded : rows.length-uploaded}</span></button>)}</div>
             <div className="cl-search"><input placeholder="Search number, name, address..." aria-label="Search labels" value={search} onChange={e => setSearch(e.target.value)}/></div>
           </div>
           <div className="cl-filters"><span>Courier</span>{["All", ...carriers, ""].map(c => <button className={carrier===c ? "selected" : ""} key={c || "unassigned"} onClick={() => setCarrier(c)}>{c || "Unassigned"}</button>)}</div>
@@ -332,7 +332,7 @@ export default function CustomerLabels() {
                 <td className="cl-row-number"><div className="cl-row-controls"><span className="cl-number">{numberText(row.number)}</span><div className="cl-reorder">
                   <button type="button" title="Drag to rearrange" aria-label={"Drag row " + numberText(row.number)} draggable={canMove} disabled={!canMove} onDragStart={e => {dragSource.current=row.number; e.dataTransfer.setData("text/plain",String(row.number)); e.dataTransfer.effectAllowed="move";}} onDragEnd={() => {dragSource.current=null;setDragOver(null);}}>&#8942;&#8942;</button>
                   <button type="button" title="Move up" aria-label={"Move row " + numberText(row.number) + " up"} disabled={!canMove || row.number===1} onClick={() => move(row.number,row.number-1)}>&#8593;</button>
-                  <button type="button" title="Move down" aria-label={"Move row " + numberText(row.number) + " down"} disabled={!canMove || row.number===50} onClick={() => move(row.number,row.number+1)}>&#8595;</button>
+                  <button type="button" title="Move down" aria-label={"Move row " + numberText(row.number) + " down"} disabled={!canMove || false} onClick={() => move(row.number,row.number+1)}>&#8595;</button>
                 </div></div></td>
                 <td className="cl-cell cl-recipient"><div className="cl-recipient-name">{editField(row,"name","Customer name",160,"Add customer")}</div>{editField(row,"company","Company / note",240,"Company / note")}</td>
                 <td className="cl-cell cl-address"><div>{editField(row,"address","Street address",600,"Street address")}</div><div className="cl-address-details">{editField(row,"city_state","City & state",160,"City & state")}{editField(row,"zip_code","ZIP code",30,"ZIP")}<span className={"cl-address-check " + (row.address_check ? "cl-has-check" : "")}>{editField(row,"address_check","Address check",240,"Check")}</span></div></td>
@@ -343,7 +343,7 @@ export default function CustomerLabels() {
             </table>
             {!visible.length && <div className="cl-empty">No labels match these filters.</div>}
           </div>
-          <div className="cl-footer">Showing {visible.length} of 50 rows <span>{canMove ? "Hover row number to drag or use arrows." : "Clear filters to rearrange rows."} | Bulk PDFs: 01.pdf-50.pdf</span></div>
+          <div className="cl-footer">Showing {visible.length} of {rows.length} rows <span>{canMove ? "Hover row number to drag or use arrows." : "Clear filters to rearrange rows."} | Bulk PDFs use row numbers (e.g. 01.pdf).</span></div>
         </section>
       </> : <div className="cl-card cl-empty"><h2>Batch unavailable</h2><p>Ask Hisbenew for a valid customer link.</p><a className="cl-button cl-light" href="/labels?view=lists" onClick={forget}>Back to label workspace</a></div>}
     </main>
