@@ -1,0 +1,25 @@
+.alc-header-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.alc-primary, .alc-secondary { min-height:40px; padding:0 16px; border-radius:9px; font:inherit; font-size:13px; font-weight:700; cursor:pointer; white-space:nowrap; }
+.alc-primary { border:1px solid #175ac5; background:#175ac5; color:#fff; }
+.alc-primary:hover:not(:disabled) { background:#124da8; }
+.alc-secondary { border:1px solid #d7e0eb; background:#fff; color:#34445b; }
+.alc-primary:disabled,.alc-secondary:disabled,.alc-close:disabled { opacity:.55; cursor:not-allowed; }
+.alc-dialog { box-sizing:border-box; border:1px solid #dce4ef; border-radius:16px; padding:0; width:min(580px,calc(100vw - 28px)); max-height:calc(100dvh - 28px); color:#192a40; background:#fff; box-shadow:0 20px 70px #13284440; margin:auto; overflow:hidden; }
+.alc-dialog::backdrop { background:#111d35a0; }
+.alc-dialog > form { display:flex; flex-direction:column; max-height:calc(100dvh - 30px); margin:0; }
+.alc-header { display:flex; align-items:flex-start; justify-content:space-between; padding:20px 22px; border-bottom:1px solid #e3e8f0; gap:12px; }
+.alc-header h2 { font-size:21px; letter-spacing:-.4px; margin:0 0 4px; color:#182b42; }
+.alc-header p { font-size:13px; margin:0; color:#67768a; }
+.alc-close { border:1px solid #dce4ef; border-radius:8px; background:#fff; font-size:23px; line-height:1; width:34px; height:34px; cursor:pointer; color:#52647d; }
+.alc-body { padding:18px 22px; overflow-y:auto; }
+.alc-body fieldset { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; border:0; padding:0; margin:0; min-width:0; }
+.alc-body label { display:grid; gap:6px; align-content:start; font-weight:650; font-size:13px; color:#34445b; min-width:0; }
+.alc-wide { grid-column:1/-1; }
+.alc-body input:not([type=checkbox]), .alc-body select,.alc-body textarea { box-sizing:border-box; border:1px solid #cfd9e6; background:#fff; border-radius:8px; font:inherit; font-weight:400; width:100%; min-height:40px; padding:9px 11px; color:#192a40; }
+.alc-body select:focus,.alc-body input:focus,.alc-body textarea:focus { outline:2px solid #9cc3fc; outline-offset:1px; }
+.alc-body .alc-check { display:flex; align-items:center; gap:9px; font-weight:600; background:#f3f6fa; border-radius:8px; padding:10px; }
+.alc-check input { width:17px; height:17px; accent-color:#175ac5; }
+.alc-account { padding:10px 12px; margin:-4px 0 0; border:1px solid #d6e7fa; background:#f0f6ff; border-radius:8px; font-size:12px; color:#2f568b; }
+.alc-error { margin-top:12px; border-radius:8px; background:#fef2f2; color:#991b1b; padding:10px; font-size:13px; }
+.alc-footer { display:flex; gap:9px; justify-content:flex-end; padding:14px 22px; border-top:1px solid #e3e8f0; }
+@media(max-width:540px) { .alc-dialog { width:calc(100vw - 16px); max-height:calc(100dvh - 16px); } .alc-dialog > form { max-height:calc(100dvh - 18px); } .alc-header,.alc-body,.alc-footer { padding:14px; } .alc-body fieldset { gap:11px; } .alc-body input:not([type=checkbox]),.alc-body select,.alc-body textarea { font-size:16px; } .alc-footer button { flex:1; } }

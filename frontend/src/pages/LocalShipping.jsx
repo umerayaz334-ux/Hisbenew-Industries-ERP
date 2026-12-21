@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import api, { getStaticUrl } from "../api/api";
 import "./LocalShipping.css";
 import BulkActions from "../components/BulkActions";
+import AdminLocalCreateDialog from "../components/AdminLocalCreateDialog";
 
 const dateTime = (value) => {
   if (!value) return "Date not available";
@@ -37,6 +38,7 @@ export default function LocalShipping() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [selectedRequests, setSelectedRequests] = useState([]);
+  const [showCreate, setShowCreate] = useState(false);
 
   const load = useCallback(async (quiet = false) => {
     if (!quiet) setLoading(true);
@@ -106,8 +108,21 @@ export default function LocalShipping() {
     <main className="local-shipping-page">
       <header className="local-shipping-header">
         <div><span>CLIENT PARCELS</span><h1>Local Shipping</h1><p>Manage parcel requests and manufacturing order deliveries in one place.</p></div>
-        <button type="button" onClick={() => load()} disabled={loading}>{loading ? "Refreshing…" : "Refresh requests"}</button>
+        <div className="alc-header-actions">
+          <button type="button" className="alc-primary" disabled={loading || busyId !== null} onClick={() => setShowCreate(true)}>+ Add shipment</button>
+          <button type="button" className="alc-secondary" onClick={() => load()} disabled={loading}>{loading ? "Refreshing…" : "Refresh requests"}</button>
+        </div>
       </header>
+      {showCreate && <AdminLocalCreateDialog kind="shipping" clients={clients} initialClientId={clientFilter}
+        onClose={() => setShowCreate(false)}
+        onCreated={(shipment) => {
+          setShowCreate(false);
+          setClientFilter(String(shipment.service_taker_id));
+          setStatusFilter("all");
+          setSearch("");
+          setNotice(`Created ${shipment.request_no} for ${shipment.company_name}.`);
+          load(true);
+        }} />}
 
       {error && <div className="local-shipping-alert is-error" role="alert">{error}</div>}
       {notice && <div className="local-shipping-alert is-notice" role="status">{notice}</div>}

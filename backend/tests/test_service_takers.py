@@ -40,6 +40,8 @@ from app.service_takers.router import (
     portal_create_manufacturing_payment_request,
     portal_create_manufacturing_request,
     portal_create_shipping_request,
+    admin_create_shipping_request,
+    admin_create_local_order_request,
     admin_update_shipping_request,
     portal_upload_product_image,
     portal_upload_label,
@@ -60,6 +62,7 @@ from app.service_takers.schemas import (
     ServiceTakerOrderCreate,
     ServiceTakerProductCreate,
     ServiceTakerShippingRequestCreate,
+    ServiceTakerShippingRequestAdminCreate,
     ServiceTakerShippingRequestAdminUpdate,
 )
 
@@ -146,6 +149,51 @@ class ServiceTakerTests(unittest.TestCase):
         cleared = portal_update_profile(ServiceTakerProfileUpdate(contact_name="Updated Name", email=""), request, self.db)
         self.assertIsNone(cleared["email"])
         self.assertIsNone(user.email)
+
+    def test_admin_can_create_orders_and_parcels_for_selected_service_taker(self):
+        client = self.create_service_taker("admin-entry-client")
+        other = self.create_service_taker("admin-entry-other")
+        admin_request = self.request(self.admin_id)
+        order_payload = ServiceTakerManufacturingRequestCreate(
+            service_taker_id=client["id"], product_name="Custom product",
+            quantity=4, shipping_requested=True,
+            shipping_recipient_name="Recipient", shipping_address="42 Example Street",
+        )
+        shipping_payload = ServiceTakerShippingRequestAdminCreate(
+            service_taker_id=client["id"], recipient_name="Recipient",
+            shipping_address="42 Example Street", item_description="A separate parcel",
+            quantity=2, shipping_cost=1250, courier="TCS", tracking_number="TRACK-TEST",
+            shipping_weight_kg=2.5, status="Shipped",
+        )
+        order = admin_create_local_order_request(order_payload, admin_request, self.db)
+        shipping = admin_create_shipping_request(shipping_payload, admin_request, self.db)
+        self.assertEqual(order["service_taker_id"], client["id"])
+        self.assertEqual(order["status"], "Quote requested")
+        self.assertEqual(order["updates"][0]["created_by_user_id"], self.admin_id)
+        self.assertEqual(order["updates"][0]["actor_type"], "company")
+        self.assertEqual(shipping["service_taker_id"], client["id"])
+        self.assertEqual(shipping["shipping_cost"], 1250)
+        self.assertEqual(shipping["tracking_number"], "TRACK-TEST")
+        self.assertEqual(shipping["status"], "Shipped")
+        dashboard = portal_dashboard(self.request(client["user_id"]), self.db)
+        self.assertEqual([row["id"] for row in dashboard["manufacturing_orders"]], [order["id"]])
+        self.assertEqual(len(dashboard["shipping_requests"]), 2)
+        self.assertEqual(dashboard["stats"]["account_balance_due"], 1250)
+        other_dashboard = portal_dashboard(self.request(other["user_id"]), self.db)
+        self.assertEqual(other_dashboard["manufacturing_orders"], [])
+        self.assertEqual(other_dashboard["shipping_requests"], [])
+        wrong_tenant_request = SimpleNamespace(state=SimpleNamespace(
+            user_id=self.admin_id, tenant_id=999999))
+        for create, payload in (
+            (admin_create_local_order_request, order_payload),
+            (admin_create_shipping_request, shipping_payload),
+        ):
+            with self.assertRaises(HTTPException) as denied:
+                create(payload, self.request(other["user_id"]), self.db)
+            self.assertEqual(denied.exception.status_code, 403)
+            with self.assertRaises(HTTPException) as wrong_tenant:
+                create(payload, wrong_tenant_request, self.db)
+            self.assertEqual(wrong_tenant.exception.status_code, 404)
 
     def test_independent_shipping_request_and_admin_quote(self):
         client = self.create_service_taker("parcel-client")

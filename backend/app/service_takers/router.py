@@ -50,6 +50,7 @@ from .schemas import (
     ServiceTakerOrderCreate,
     ServiceTakerProductCreate,
     ServiceTakerProductUpdate,
+    ServiceTakerShippingRequestAdminCreate,
     ServiceTakerShippingRequestAdminUpdate,
     ServiceTakerShippingRequestCreate,
     ServiceTakerUpdate,
@@ -1120,6 +1121,23 @@ def service_taker_by_id(db: Session, service_taker_id: int) -> ServiceTaker:
     return client
 
 
+def admin_local_creation_client(
+    db: Session, request: Request, actor: User, client_id: int
+) -> ServiceTaker:
+    client = service_taker_by_id(db, client_id)
+    tenant_id = getattr(request.state, "tenant_id", None)
+    if tenant_id is None:
+        tenant_id = actor.tenant_id
+    if tenant_id is not None and client.tenant_id != tenant_id:
+        raise HTTPException(status_code=404, detail="Service taker not found.")
+    linked_user = db.query(User).filter(User.id == client.user_id).one_or_none()
+    if not client.is_active or not linked_user or not linked_user.is_active or linked_user.role != "service_taker":
+        raise HTTPException(status_code=409, detail="Select an active service taker account.")
+    if not service_taker_service_access(linked_user)["manufacturing_enabled"]:
+        raise HTTPException(status_code=403, detail="Local orders and shipping are not enabled for this account.")
+    return client
+
+
 def ensure_username_available(
     db: Session,
     username: str,
@@ -1409,6 +1427,7 @@ def create_manufacturing_for_client(
     client: ServiceTaker,
     payload: ServiceTakerManufacturingRequestCreate,
     user_id: int | None = None,
+    created_by_admin: bool = False,
 ) -> ServiceTakerManufacturingOrder:
     product = None
     if payload.product_id:
@@ -1476,7 +1495,8 @@ def create_manufacturing_for_client(
         db,
         order,
         order.status,
-        "Quote request submitted by service taker.",
+        "Quote request created by an administrator on behalf of the service taker."
+        if created_by_admin else "Quote request submitted by service taker.",
         user_id or client.user_id,
     )
     db.commit()
@@ -1521,12 +1541,12 @@ def admin_create_manufacturing_request(
     request: Request,
     db: Session = Depends(get_db),
 ):
-    require_admin(request, db)
+    actor = require_admin(request, db)
     if not payload.service_taker_id:
         raise HTTPException(status_code=400, detail="Select a service taker.")
-    client = service_taker_by_id(db, payload.service_taker_id)
+    client = admin_local_creation_client(db, request, actor, payload.service_taker_id)
     return manufacturing_order_response(
-        create_manufacturing_for_client(db, client, payload)
+        create_manufacturing_for_client(db, client, payload, actor.id, created_by_admin=True)
     )
 
 
@@ -3166,16 +3186,14 @@ def portal_create_local_order_request(
     return portal_create_manufacturing_request(payload, request, db)
 
 
-@router.post("/portal/shipping-requests", status_code=201)
-def portal_create_shipping_request(
-    payload: ServiceTakerShippingRequestCreate,
-    request: Request,
-    db: Session = Depends(get_db),
-):
-    client = portal_service_taker(request, db)
-    client_user = db.query(User).filter(User.id == client.user_id).one_or_none()
-    if not service_taker_service_access(client_user)["manufacturing_enabled"]:
-        raise HTTPException(status_code=403, detail="Shipping requests are not enabled for this account.")
+def create_shipping_request_for_client(
+    db: Session, client: ServiceTaker, payload: ServiceTakerShippingRequestCreate,
+    admin_details: ServiceTakerShippingRequestAdminCreate | None = None,
+) -> dict:
+    if not all(clean_text(value) for value in (
+        payload.recipient_name, payload.shipping_address, payload.item_description
+    )):
+        raise HTTPException(status_code=400, detail="Enter recipient, shipping address and parcel description.")
     shipment = ServiceTakerShippingRequest(
         tenant_id=client.tenant_id,
         service_taker_id=client.id,
@@ -3186,10 +3204,40 @@ def portal_create_shipping_request(
         quantity=payload.quantity,
         notes=clean_text(payload.notes) or None,
     )
+    if admin_details is not None:
+        shipment.status = admin_details.status or "Submitted"
+        shipment.shipping_weight_kg = admin_details.shipping_weight_kg
+        shipment.shipping_cost = round(float(admin_details.shipping_cost or 0), 2)
+        shipment.courier = clean_text(admin_details.courier)
+        shipment.tracking_number = clean_text(admin_details.tracking_number)
     db.add(shipment)
     db.commit()
     db.refresh(shipment)
     return shipping_request_response(shipment)
+
+
+@router.post("/admin/shipping-requests", status_code=201)
+def admin_create_shipping_request(
+    payload: ServiceTakerShippingRequestAdminCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    actor = require_admin(request, db)
+    client = admin_local_creation_client(db, request, actor, payload.service_taker_id)
+    return create_shipping_request_for_client(db, client, payload, admin_details=payload)
+
+
+@router.post("/portal/shipping-requests", status_code=201)
+def portal_create_shipping_request(
+    payload: ServiceTakerShippingRequestCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    client = portal_service_taker(request, db)
+    client_user = db.query(User).filter(User.id == client.user_id).one_or_none()
+    if not service_taker_service_access(client_user)["manufacturing_enabled"]:
+        raise HTTPException(status_code=403, detail="Shipping requests are not enabled for this account.")
+    return create_shipping_request_for_client(db, client, payload)
 
 
 @router.patch("/admin/shipping-requests/{request_id}")

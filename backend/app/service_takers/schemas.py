@@ -214,6 +214,12 @@ class ServiceTakerShippingRequestAdminUpdate(BaseModel):
     tracking_number: str | None = Field(default=None, max_length=200)
 
 
+class ServiceTakerShippingRequestAdminCreate(
+    ServiceTakerShippingRequestCreate, ServiceTakerShippingRequestAdminUpdate
+):
+    service_taker_id: int = Field(ge=1)
+
+
 class ServiceTakerManufacturingShippingAdminUpdate(BaseModel):
     send_tracking_email: bool = False
     status: str | None = Field(default=None, pattern="^(Submitted|Processing|Shipped|Delivered|Cancelled)$")

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import api, { getStaticUrl } from "../api/api";
 import "./LocalOrders.css";
 import BulkActions from "../components/BulkActions";
+import AdminLocalCreateDialog from "../components/AdminLocalCreateDialog";
 import "./ServiceTakerWorkspace.css";
 
 const isRupeeCurrency = (curr) => String(curr || "").toUpperCase() === "PKR";
@@ -230,6 +231,7 @@ export default function LocalOrders() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [clientFilter, setClientFilter] = useState("all");
   const [selectedOrder, setSelectedOrder] = useState(null);
+  const [showCreate, setShowCreate] = useState(false);
   const [selectedIds, setSelectedIds] = useState([]);
   const [quoteForm, setQuoteForm] = useState({
     status: "Quoted",
@@ -538,11 +540,23 @@ export default function LocalOrders() {
           <p>Company-side manufacturing workflows, client quotes, and milestone timelines.</p>
         </div>
         <div className="local-orders-header-actions">
+          <button type="button" className="alc-primary" disabled={loading || Boolean(busy)} onClick={() => setShowCreate(true)}>+ Add order</button>
           <button className="local-btn-secondary" onClick={() => loadData()}>
             Refresh
           </button>
         </div>
       </header>
+      {showCreate && <AdminLocalCreateDialog kind="order" clients={clients} products={Array.isArray(data.products) ? data.products : []}
+        initialClientId={clientFilter} onClose={() => setShowCreate(false)}
+        onCreated={(order) => {
+          setShowCreate(false);
+          setClientFilter(String(order.service_taker_id));
+          setStatusFilter("all");
+          setSearch("");
+          setNotice(`Created ${order.request_no} for ${order.company_name}.`);
+          handleSelectOrder(order);
+          loadData(true);
+        }} />}
 
       {(error || notice) && (
         <div style={{
