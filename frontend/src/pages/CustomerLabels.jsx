@@ -99,6 +99,8 @@ export default function CustomerLabels() {
   const dragSource = useRef(null);
   const [dragOver, setDragOver] = useState(null);
   const [activeMobileActions, setActiveMobileActions] = useState(null);
+  const [isMobile,setIsMobile] = useState(()=>window.matchMedia("(max-width:760px)").matches);
+  useEffect(()=>{const media=window.matchMedia("(max-width:760px)");const sync=()=>setIsMobile(media.matches);sync();if(media.addEventListener)media.addEventListener("change",sync);else media.addListener(sync);return()=>{if(media.removeEventListener)media.removeEventListener("change",sync);else media.removeListener(sync);};},[]);
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasteText, setPasteText] = useState("");
   const [userName, setUserName] = useState(() => { try { return sessionStorage.getItem("hisbenew.labels.actor") || ""; } catch { return ""; } });
@@ -523,9 +525,33 @@ export default function CustomerLabels() {
           <div className="cl-toolbar cl-unified-toolbar">
             <div className="cl-tabs" aria-label="Label status">{["All", "Uploaded", "Missing"].map(s => <button key={s} className={status===s ? "active" : ""} onClick={() => selectStatus(s)}>{s === "All" ? "All labels" : s}<span>{s === "All" ? rows.length : s === "Uploaded" ? uploaded : rows.length-uploaded}</span></button>)}</div>
           <div className="cl-filters cl-inline-filters"><span>Courier</span>{["All", ...availableCarriers].map(c => <button className={carrier===c ? "selected" : ""} key={c} onClick={() => selectCarrier(c)}>{c}</button>)}</div>
+            {isMobile && <select className="cl-mobile-filter" aria-label="Filter by courier" value={carrier} onChange={e=>selectCarrier(e.target.value)}><option value="All">All couriers</option>{availableCarriers.map(c=><option key={c} value={c}>{c}</option>)}</select>}
             <div className="cl-search"><span className="cl-search-icon" aria-hidden="true">⌕</span><input placeholder="Search number, name, address..." aria-label="Search labels" value={search} onChange={e => updateSearch(e.target.value)}/>{search && <button className="cl-search-clear" type="button" aria-label="Clear search" onClick={()=>updateSearch("")}>×</button>}</div>
           </div>
-          <div className="cl-table-wrap">
+          {isMobile ? <div className="cl-mobile-list" role="list" aria-label="Customer shipping list">{visible.map(row=>{
+            const n=numberText(row.number), courier=cleanCourier(row.courier), expanded=activeMobileActions===row.number;
+            const locality=[row.city_state,row.zip_code].filter(Boolean).join(" · ");
+            const summary=[row.address,locality].filter(Boolean).join(" · ") || row.company || "No shipping address";
+            const detailsId="cl-mobile-details-"+n;
+            return <article key={row.number} role="listitem" className={"cl-mobile-record "+(row.uploaded?"cl-mobile-ready":"cl-mobile-missing")+(expanded?" cl-mobile-expanded":"")}>
+              <div className="cl-mobile-row">
+                <button type="button" className="cl-mobile-row-main" aria-expanded={expanded} aria-controls={detailsId} aria-label={(expanded?"Hide":"Show")+" details for label "+n} onClick={()=>setActiveMobileActions(expanded?null:row.number)}>
+                  <span className="cl-mobile-row-number">{n}</span>
+                  <span className="cl-mobile-recipient"><strong>{row.name||"Unnamed recipient"}</strong><span>{summary}</span></span>
+                  {courier && <span className={"cl-carrier-thumb cl-mobile-carrier-thumb cl-carrier-"+courier.toLowerCase().replace(/[^a-z]/g,"")} title={courier} aria-label={courier}>{carrierLogo[courier]&&<img src={carrierLogo[courier]} alt="" onError={e=>{e.currentTarget.style.display="none";}}/>}<span>{courier==="Royal Mail"?"RM":courier.slice(0,2).toUpperCase()}</span></span>}
+                  <span className="cl-mobile-chevron" aria-hidden="true">{expanded?"⌃":"⌄"}</span>
+                </button>
+                <div className="cl-mobile-row-actions">{row.uploaded?<><button type="button" className="cl-mob-action cl-mob-preview" aria-label={"Preview label "+n} title="Preview PDF" onClick={()=>openPdf(row,false)}>PDF</button><button type="button" className="cl-mob-action cl-mob-download" aria-label={"Download label "+n} title="Download PDF" disabled={downloadingRow!==null} aria-busy={downloadingRow===row.number} onClick={()=>openPdf(row,true)}>{downloadingRow===row.number?<span className="cl-spinner" aria-hidden="true"/>:"↓"}</button></>:<label className={"cl-mob-upload"+(busy?" cl-disabled":"")} title={"Upload label "+n}>↑ Upload<input type="file" hidden accept=".pdf,application/pdf" aria-label={"Upload label "+n} disabled={busy} onChange={e=>uploadSingle(row,e)}/></label>}</div>
+              </div>
+              {expanded && <div className="cl-mobile-details" id={detailsId}>
+                <div className="cl-mob-detail-group"><span className="cl-mob-detail-label">Recipient</span><div className="cl-mob-edit-name">{editField(row,"name","Customer name",160,"Customer name")}{editField(row,"company","Company",240,"Company")}</div></div>
+                <div className="cl-mob-detail-group"><span className="cl-mob-detail-label">Shipping address</span>{addressEdit?<div className="cl-mob-address-edit">{editField(row,"address","Street address",600,"Street address")}<div className="cl-mob-city-zip">{editField(row,"city_state","City & state",160,"City & state")}{editField(row,"zip_code","ZIP code",30,"ZIP")}</div></div>:<address className="cl-mob-address"><span>{row.address||"No street address"}</span>{locality&&<span>{locality}</span>}</address>}</div>
+                <div className="cl-mob-detail-group"><span className="cl-mob-detail-label">Note</span><textarea rows={1} value={row.notes||""} maxLength={1000} placeholder="Add a note…" aria-label={"Note "+n} onChange={e=>change(row.number,{notes:e.target.value})} onFocus={e=>{e.target.dataset.original=e.target.value;}} onBlur={e=>{if(e.target.dataset.original!==e.target.value)save(row.number,"notes",e.target.value);}}/></div>
+                <div className="cl-mob-detail-meta"><div className="cl-mob-detail-group"><span className="cl-mob-detail-label">Courier</span><select value={courier} aria-label={"Courier "+n} onChange={e=>{change(row.number,{courier:e.target.value});save(row.number,"courier",e.target.value);}}><option value="">Select courier</option>{carriers.map(c=><option key={c}>{c}</option>)}</select></div><div className="cl-mob-detail-group"><span className="cl-mob-detail-label">Label PDF</span><div className="cl-mob-file-info"><span className={row.uploaded?"cl-mob-file-ready":"cl-mob-file-missing"}>{row.uploaded?(row.filename||n+".pdf"):"Missing PDF"}</span>{row.uploaded&&<label className={"cl-mob-replace"+(busy?" cl-disabled":"")}>Replace<input type="file" hidden accept=".pdf,application/pdf" aria-label={"Replace label "+n} disabled={busy} onChange={e=>uploadSingle(row,e)}/></label>}</div></div></div>
+                <div className="cl-mob-row-management"><button type="button" className="cl-button cl-light" aria-label={"Move row "+n+" up"} disabled={!canMove||row.number===1} onClick={()=>move(row.number,row.number-1)}>↑ Move up</button><button type="button" className="cl-button cl-light" aria-label={"Move row "+n+" down"} disabled={!canMove} onClick={()=>move(row.number,row.number+1)}>↓ Move down</button><button type="button" className="cl-button cl-mob-delete" aria-label={"Remove row "+n} disabled={busy} onClick={()=>removeRow(row)}>Remove</button></div>
+              </div>}
+            </article>;
+          })}{!visible.length&&<div className="cl-empty">No labels match these filters.</div>}</div>:<div className="cl-table-wrap">
             <table className="cl-table cl-grid"><thead>
               <tr><th>No.</th><th>Recipient</th><th>Shipping address</th><th>Note</th><th>Courier</th><th>Label PDF</th><th>Actions</th></tr>
             </thead>
@@ -545,7 +571,7 @@ export default function CustomerLabels() {
               </tr>)}</tbody>
             </table>
             {!visible.length && <div className="cl-empty">No labels match these filters.</div>}
-          </div>
+          </div>}
           <div className="cl-footer cl-footer-inline"><span>Showing {visible.length} of {rows.length} entries</span><div className="cl-add-row"><button className="cl-button cl-primary" disabled={busy} onClick={addRow}>+ Add Row</button></div></div>
         </section>
       </> : <div className="cl-card cl-empty"><h2>Batch unavailable</h2><p>Ask Hisbenew for a valid customer link.</p><a className="cl-button cl-light" href="/labels?view=lists" onClick={forget}>Back to label workspace</a></div>}
