@@ -175,16 +175,16 @@ export default function LocalShipping() {
             <table className="local-shipping-table">
               <colgroup>
                 <col className="ls-select-col" /><col className="ls-date-col" />
-                <col className="ls-client-col" /><col className="ls-recipient-col" /><col className="ls-item-col" />
+                <col className="ls-item-col" /><col className="ls-client-col" /><col className="ls-recipient-col" />
                 <col className="ls-tracking-col" /><col className="ls-service-col" /><col className="ls-status-col" /><col className="ls-cost-col" /><col className="ls-note-col" />
               </colgroup>
               <thead>
                 <tr>
                   <th scope="col"><span className="ls-sr-only">Select</span></th>
                   <th scope="col">Date <span aria-hidden="true" className="ls-sort-arrow">↓</span></th>
+                  <th scope="col">Item / Qty</th>
                   <th scope="col">Service taker</th>
                   <th scope="col">Recipient</th>
-                  <th scope="col">Item / Qty</th>
                   <th scope="col">Tracking / Courier</th>
                   <th scope="col">Service</th>
                   <th scope="col">Status</th>
@@ -205,13 +205,6 @@ export default function LocalShipping() {
                             checked={selected} onChange={(event) => setSelectedRequests((current) => event.target.checked ? [...current, key] : current.filter((value) => value !== key))} />
                         </td>
                         <td className="ls-date" title={dateTime(request.created_at)}>{shortDate(request.created_at)}</td>
-                        <td><span className="ls-client-name" title={request.company_name || ""}>{request.company_name || "Client"}</span></td>
-                        <td>
-                          <button type="button" className="ls-recipient-toggle" aria-expanded={expanded} aria-controls={`shipment-details-${key}`} onClick={() => toggleRequest(key)} aria-label={`${expanded ? "Close" : "Open"} shipping details for ${request.recipient_name || request.request_no}`}>
-                            <svg className="ls-recipient-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
-                            <span className="ls-recipient-name">{request.recipient_name || "—"}</span>
-                          </button>
-                        </td>
                         <td>
                           <div className="ls-item">
                             <ParcelThumbnail key={request.thumbnail || "parcel"} imageUrl={request.thumbnail} name={request.item_description} />
@@ -220,6 +213,13 @@ export default function LocalShipping() {
                               <small>Qty {request.quantity ?? "—"}</small>
                             </div>
                           </div>
+                        </td>
+                        <td><span className="ls-client-name" title={request.company_name || ""}>{request.company_name || "Client"}</span></td>
+                        <td>
+                          <button type="button" className="ls-recipient-toggle" aria-expanded={expanded} aria-controls={`shipment-details-${key}`} onClick={() => toggleRequest(key)} aria-label={`${expanded ? "Close" : "Open"} shipping details for ${request.recipient_name || request.request_no}`}>
+                            <svg className="ls-recipient-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
+                            <span className="ls-recipient-name">{request.recipient_name || "—"}</span>
+                          </button>
                         </td>
                         <td>
                           <div className="ls-tracking">
