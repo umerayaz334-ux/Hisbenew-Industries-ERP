@@ -879,3 +879,9 @@
   .cl-toolbar-progress .cl-queue-percent{font-size:10px}
   .cl-toolbar-progress .cl-quick-add{margin-left:auto;padding:5px 9px;min-height:28px}
 }
+
+/* Let the page scroll through the complete list; the count belongs below the last row. */
+.cl-future .cl-main.cl-main-compact .cl-table-wrap{max-height:none;min-height:0;overflow-x:auto;overflow-y:visible}
+.cl-future .cl-grid th{position:relative;top:auto}
+.cl-future .cl-grid th:first-child{position:sticky;left:0}
+@media(max-width:760px){.cl-future .cl-mobile-list{overflow:visible}}
