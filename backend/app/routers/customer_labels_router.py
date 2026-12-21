@@ -1,6 +1,7 @@
 """Shared customer label batches; share tokens grant access to one batch only."""
 import hashlib
 import hmac
+import os
 import re
 import secrets
 import sqlite3
@@ -11,7 +12,7 @@ from zipfile import ZipFile
 from openpyxl import load_workbook
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Request, Response, UploadFile, File, Form
+from fastapi import APIRouter, HTTPException, Request, Response, UploadFile, File, Form, Query
 from pydantic import BaseModel, Field
 
 from ..config import APP_DATA_DIR, SECRET_KEY
@@ -19,6 +20,7 @@ from ..config import APP_DATA_DIR, SECRET_KEY
 router = APIRouter(tags=["customer-labels"])
 DB_PATH = APP_DATA_DIR / "customer-labels.sqlite3"
 MAX_PDF_BYTES = 10 * 1024 * 1024
+HISTORY_PIN = os.environ.get("LABEL_HISTORY_PIN", "0000")
 PRIVATE = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
            "X-Content-Type-Options": "nosniff"}
 Courier = Literal["", "UPS", "USPS", "FedEx", "DHL", "Royal Mail", "Other"]
@@ -49,8 +51,29 @@ class SlotMove(BaseModel):
 
 
 class ActivityEvent(BaseModel):
-    action: Literal["site_entered", "pdf_previewed", "pdf_downloaded", "pdf_opened"]
+    action: Literal["site_entered", "site_left", "pdf_previewed", "pdf_downloaded", "pdf_opened",
+                    "pdf_preview_requested", "pdf_download_requested", "pdf_preview_closed",
+                    "pdf_preview_failed", "pdf_download_failed", "filter_status", "filter_courier",
+                    "search_used", "search_cleared", "edit_enabled", "edit_disabled", "list_refreshed",
+                    "history_opened", "history_closed", "link_copied", "bulk_upload_started",
+                    "bulk_upload_finished", "upload_failed"]
     row_number: int | None = Field(default=None, ge=1)
+    detail: str | None = Field(default=None, max_length=200)
+    event_id: str | None = Field(default=None, max_length=80)
+
+
+ROW_ACTIVITY = {"pdf_previewed", "pdf_downloaded", "pdf_opened", "pdf_preview_requested",
+                "pdf_download_requested", "pdf_preview_closed", "pdf_preview_failed",
+                "pdf_download_failed", "upload_failed"}
+ACTIVITY_GROUPS = {
+    "visits": ("site_entered", "site_left"),
+    "pdf": ("pdf_previewed", "pdf_downloaded", "pdf_opened", "pdf_preview_requested",
+            "pdf_download_requested", "pdf_preview_closed", "pdf_preview_failed", "pdf_download_failed"),
+    "changes": ("field_updated", "row_moved", "row_added", "row_deleted", "edit_enabled", "edit_disabled"),
+    "uploads": ("pdf_uploaded", "pdf_replaced", "bulk_upload_started", "bulk_upload_finished", "upload_failed"),
+    "navigation": ("filter_status", "filter_courier", "search_used", "search_cleared", "list_refreshed",
+                   "history_opened", "history_closed", "link_copied"),
+}
 
 
 EXTRA_FIELDS = ("company", "city_state", "zip_code", "address_check", "notes")
@@ -96,6 +119,9 @@ def db():
           id INTEGER PRIMARY KEY AUTOINCREMENT, batch_id TEXT NOT NULL REFERENCES batches(id) ON DELETE CASCADE,
           actor TEXT NOT NULL, action TEXT NOT NULL, row_number INTEGER, field TEXT, old_value TEXT, new_value TEXT,
           created TEXT NOT NULL)""")
+        connection.execute("""CREATE TABLE IF NOT EXISTS label_activity_keys (
+          batch_id TEXT NOT NULL REFERENCES batches(id) ON DELETE CASCADE,
+          event_id TEXT NOT NULL, PRIMARY KEY(batch_id,event_id))""")
         if set(EXTRA_FIELDS) - existing:
             with connection:
                 connection.execute("BEGIN IMMEDIATE")
@@ -328,24 +354,46 @@ def record_activity(payload: ActivityEvent, request: Request, response: Response
     with db() as connection:
         batch_id = access_batch(connection, request)["id"]
         actor = actor_name(request)
-        if (payload.action == "site_entered") != (payload.row_number is None):
-            raise HTTPException(422, "A PDF activity must include its label number; visits must not.")
-        audit(connection, batch_id, actor, payload.action, payload.row_number)
+        if (payload.action in ROW_ACTIVITY) != (payload.row_number is not None):
+            raise HTTPException(422, "A row activity must include its label number; general activity must not.")
+        if payload.event_id:
+            inserted = connection.execute("INSERT OR IGNORE INTO label_activity_keys(batch_id,event_id) VALUES(?,?)",
+                                          (batch_id, payload.event_id))
+            if inserted.rowcount == 0:
+                return {"recorded": True}
+        audit(connection, batch_id, actor, payload.action, payload.row_number, new_value=payload.detail)
         return {"recorded": True}
 
 
 @router.get("/public-labels/history")
-def label_history(request: Request, response: Response, actor: str = ""):
+def label_history(request: Request, response: Response, actor: str = "",
+                  category: str = "", row_number: int | None = Query(None, ge=1),
+                  before: int | None = Query(None, ge=1), limit: int = Query(100, ge=1, le=500)):
     response.headers.update(PRIVATE)
+    supplied_pin = request.headers.get("X-Label-History-Pin", "")
+    if not hmac.compare_digest(supplied_pin.encode(), HISTORY_PIN.encode()):
+        raise HTTPException(403, "Incorrect history PIN.")
     with db() as connection:
         batch_id = access_batch(connection, request)["id"]
-        query = "SELECT actor,action,row_number,field,old_value,new_value,created FROM label_audit WHERE batch_id=?"
+        query = "SELECT id,actor,action,row_number,field,old_value,new_value,created FROM label_audit WHERE batch_id=?"
         args = [batch_id]
         if actor.strip():
-            query += " AND lower(actor)=lower(?)"
+            query += " AND instr(lower(actor),lower(?))>0"
             args.append(actor.strip())
-        query += " ORDER BY id DESC LIMIT 500"
-        return {"entries": [dict(row) for row in connection.execute(query, args).fetchall()]}
+        if category in ACTIVITY_GROUPS:
+            actions = ACTIVITY_GROUPS[category]
+            query += " AND action IN (" + ",".join("?" for _ in actions) + ")"
+            args.extend(actions)
+        if row_number is not None:
+            query += " AND row_number=?"
+            args.append(row_number)
+        if before is not None:
+            query += " AND id<?"
+            args.append(before)
+        query += " ORDER BY id DESC LIMIT ?"
+        args.append(limit+1)
+        rows = [dict(row) for row in connection.execute(query, args).fetchall()]
+        return {"entries": rows[:limit], "next_before": rows[limit-1]["id"] if len(rows)>limit else None}
 
 
 @router.post("/public-labels/rows")
