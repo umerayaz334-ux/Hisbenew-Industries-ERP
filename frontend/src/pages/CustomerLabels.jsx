@@ -122,7 +122,8 @@ export default function CustomerLabels() {
   const peoplePicker=useRef(null);
   const [historyCategory, setHistoryCategory] = useState("");
   const [historyRow, setHistoryRow] = useState("");
-  const [historyNext, setHistoryNext] = useState(null);
+  const historyFetchId=useRef(0);
+  const [historyLoadError,setHistoryLoadError]=useState("");
   const [historyLoading, setHistoryLoading] = useState(false);
   const [pinOpen,setPinOpen] = useState(false);
   const [pinDraft,setPinDraft] = useState("");
@@ -461,21 +462,33 @@ export default function CustomerLabels() {
   };
   const saveName = (event) => { event.preventDefault(); const value = nameDraft.trim(); if (!value) return; try { sessionStorage.setItem("hisbenew.labels.actor", value); } catch {} setUserName(value); };
   
-  const fetchHistory = async (before=null,options=historyOptions.current,silent=false) => {
-    if(!silent) setHistoryLoading(true);
+  const fetchHistory = async (_before=null,options=historyOptions.current,silent=false) => {
+    const run=++historyFetchId.current, pin=historyPin.current;
+    setHistoryLoading(true);setHistoryLoadError("");
+    const query = new URLSearchParams({limit:"500"});
+    if(options.actor.trim()){query.set("actor",options.actor.trim());query.set("actor_exact","true");}
+    if(options.category)query.set("category",options.category);
+    if(options.row && /^\d+$/.test(options.row) && Number(options.row)>0)query.set("row_number",options.row);
+    let cursor=null;const entries=[], seenCursors=new Set();
     try {
-      const query = new URLSearchParams({limit:"100"});
-      if(options.actor.trim()){query.set("actor",options.actor.trim());query.set("actor_exact","true");}
-      if(options.category)query.set("category",options.category);
-      if(options.row && /^\d+$/.test(options.row) && Number(options.row)>0)query.set("row_number",options.row);
-      if(before)query.set("before",String(before));
-      const data = await (await request("/public-labels/history?"+query,token,{headers:{"X-Label-History-Pin":historyPin.current}})).json();
-      setHistory(current => before ? [...current,...(data.entries||[])] : data.entries||[]);
-      setHistoryNext(data.next_before || null);
-      if(Array.isArray(data.people))setHistoryPeople(data.people);
+      do {
+        if(cursor)query.set("before",String(cursor));else query.delete("before");
+        const data=await (await request("/public-labels/history?"+query,token,{headers:{"X-Label-History-Pin":pin}})).json();
+        if(run!==historyFetchId.current || historyPin.current!==pin)return false;
+        entries.push(...(data.entries||[]));
+        setHistory([...entries]);
+        if(Array.isArray(data.people))setHistoryPeople(data.people);
+        cursor=data.next_before||null;
+        if(cursor){if(seenCursors.has(cursor))throw new Error("History pagination interrupted.");seenCursors.add(cursor);}
+      }while(cursor);
       return true;
-    }catch(e){if (e.status===403) {setPinError("Incorrect history PIN."); historyPin.current="";} else {setPinError("Unable to load history. Please try again.");if(!silent)fail(e);} return false;}
-    finally{if(!silent)setHistoryLoading(false);}
+    }catch(e){
+      if(run!==historyFetchId.current)return false;
+      if(e.status===403){setPinError("Incorrect history PIN.");historyPin.current="";}
+      else{setPinError("Unable to load history. Please try again.");setHistoryLoadError("Some activity could not be loaded. Refresh to load the complete history.");if(!silent)fail(e);}
+      return false;
+    }
+    finally{if(run===historyFetchId.current)setHistoryLoading(false);}
   };
   const openHistory = () => {setPinDraft("");setPinError("");setPinOpen(true);};
   const unlockHistory = async event => {
@@ -487,7 +500,7 @@ export default function CustomerLabels() {
     await recordActivity("history_opened");
     fetchHistory(null,historyOptions.current,true);
   };
-  const closeHistory = () => {setHistoryOpen(false);setHistory([]);setHistoryNext(null);setHistoryPeople([]);setPeopleSearch("");historyPin.current="";recordActivity("history_closed");};
+  const closeHistory = () => {setHistoryOpen(false);historyFetchId.current++;setHistory([]);setHistoryLoadError("");setHistoryLoading(false);setHistoryPeople([]);setPeopleSearch("");historyPin.current="";recordActivity("history_closed");};
   const chooseHistoryPerson = person => {
     setHistoryFilter(person);setPeopleSearch("");
     if(peoplePicker.current)peoplePicker.current.open=false;
@@ -650,11 +663,11 @@ export default function CustomerLabels() {
         <input aria-label="Label number" placeholder="Label no." inputMode="numeric" value={historyRow} onChange={e=>setHistoryRow(e.target.value.replace(/[^0-9]/g,""))}/>
         <button className="cl-button cl-primary" type="submit">Filter</button>
       </form>
-      <div className="cl-history-summary"><span>{history.length} events{historyNext? " shown":""} · Newest first</span><button className="cl-button cl-light" disabled={historyLoading} onClick={()=>fetchHistory()}>↻ Refresh</button></div>
-      <div className="cl-history-list cl-activity-timeline">{historyLoading&&!history.length ? <p>Loading history…</p> : history.length ? history.map((item,i)=>{
+      <div className="cl-history-summary"><span>{historyLoading?"Loading complete history…":history.length+" events · Newest first"}</span><button className="cl-button cl-light" disabled={historyLoading} onClick={()=>fetchHistory()}>↻ Refresh</button></div>
+      <div className="cl-history-list cl-activity-timeline">{historyLoadError&&<p role="alert" className="cl-message cl-error">{historyLoadError}</p>}{historyLoading&&!history.length ? <p>Loading history…</p> : history.length ? history.map((item,i)=>{
         const previous=history[i-1],day=new Date(item.created).toLocaleDateString(undefined,{weekday:"short",day:"numeric",month:"short",year:"numeric"}),kind=activityKind(item.action);
         return <div className="cl-activity-event" key={item.id??i}>{(!previous || new Date(previous.created).toLocaleDateString()!==new Date(item.created).toLocaleDateString()) && <div className="cl-activity-date">{day}</div>}<article><div className={"cl-event-icon cl-event-"+kind} aria-hidden="true">{activityIcon[kind]}</div><div className="cl-event-main"><div className="cl-event-top"><strong>{item.actor}</strong><time dateTime={item.created}>{new Date(item.created).toLocaleTimeString(undefined,{hour:"2-digit",minute:"2-digit",second:"2-digit"})}</time></div><div className="cl-event-action">{activityLabels[item.action]||item.action.replaceAll("_"," ")}{item.row_number ? <span className="cl-event-row">Label {numberText(item.row_number)}</span> : null}</div>{item.field && item.field!=="pdf" && <small>{item.field.replaceAll("_"," ")}</small>}{(item.old_value != null || item.new_value != null) && <small className="cl-event-detail">{item.old_value!=null ? (item.old_value||"—")+" → " : ""}{item.new_value||"—"}</small>}</div></article></div>;
-      }):<p>No matching activity recorded.</p>}{historyNext && <button className="cl-button cl-light cl-load-history" disabled={historyLoading} onClick={()=>fetchHistory(historyNext)}>Load older activity</button>}</div>
+      }):<p>No matching activity recorded.</p>}</div>
     </section></div>}
     {preview && <div className="cl-modal-backdrop cl-render-backdrop" onClick={closePreview}><section className="cl-modal cl-render-modal" role="dialog" aria-modal="true" aria-label="PDF label preview" onClick={e=>e.stopPropagation()}>
       <header className="cl-pdf-toolbar cl-render-toolbar"><h2>Label {numberText(preview.number)} <span>PDF preview</span></h2><a className="cl-button cl-light cl-pdf-open" href={preview.url} target="_blank" rel="noopener noreferrer" onClick={()=>recordActivity("pdf_opened",preview.number)}>Open PDF ↗</a><a className="cl-button cl-light" href={preview.url} download={"Label-"+numberText(preview.number)+".pdf"} onClick={()=>{recordActivity("pdf_download_requested",preview.number);showDownloadNotice({phase:"success",number:preview.number},6000);recordActivity("pdf_downloaded",preview.number);}}>↓ Download</a><button className="cl-button cl-light" onClick={closePreview}>Close</button></header>
