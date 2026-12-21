@@ -81,6 +81,22 @@ class CustomerLabelsTest(unittest.TestCase):
             self.assertEqual(client.get("/public-labels/slots/1/pdf").status_code, 404)
             self.assertEqual(client.get("/public-labels/batch", headers=other_share).json()["slots"], [])
             self.assertEqual(client.get("/public-labels/batch", headers=share).json()["slots"][0]["uploaded"], 1)
+            self.assertEqual(client.post("/public-labels/activity", headers=share, json={"action":"site_entered"}).status_code, 201)
+            self.assertEqual(client.post("/public-labels/activity", headers=share, json={"action":"pdf_previewed", "row_number":1}).status_code, 201)
+            self.assertEqual(client.post("/public-labels/activity", headers=share, json={"action":"pdf_downloaded", "row_number":1}).status_code, 201)
+            self.assertEqual(client.post("/public-labels/activity", headers=share, json={"action":"pdf_opened", "row_number":1}).status_code, 201)
+            self.assertEqual(client.post("/public-labels/activity", headers=share, json={"action":"pdf_downloaded"}).status_code, 422)
+            self.assertEqual(client.post("/public-labels/activity", headers=share, json={"action":"site_entered", "row_number":1}).status_code, 422)
+            self.assertEqual(client.post("/public-labels/activity", headers=other_share, json={"action":"site_entered"}).status_code, 400)
+            self.assertEqual(client.post("/public-labels/activity", json={"action":"site_entered"}).status_code, 404)
+            self.assertEqual(client.post("/public-labels/activity", headers=share, json={"action":"row_deleted", "row_number":1}).status_code, 422)
+            history = client.get("/public-labels/history?actor=Test%20User", headers=share).json()["entries"]
+            self.assertTrue(all(event["actor"] == "Test User" and event["created"] for event in history))
+            self.assertEqual([event["action"] for event in history[:4]], ["pdf_opened", "pdf_downloaded", "pdf_previewed", "site_entered"])
+            self.assertEqual(history[1]["row_number"], 1)
+            self.assertEqual(sum(event["action"] == "pdf_uploaded" for event in history), 2)
+            self.assertEqual(sum(event["action"] == "pdf_replaced" for event in history), 1)
+            self.assertEqual(client.get("/public-labels/history", headers=other_share).json()["entries"], [])
             book = Workbook()
             sheet = book.active
             sheet.title = "Dispatch List"

@@ -71,6 +71,10 @@ export default function CustomerLabels() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [downloadingRow, setDownloadingRow] = useState(null);
+  const [downloadNotice, setDownloadNotice] = useState(null);
+  const downloadLock = useRef(false);
+  const downloadTimer = useRef(null);
+  const activeVisit = useRef("");
   const [preview, setPreview] = useState(null);
   const bulkInput = useRef(null);
   const excelInput = useRef(null);
@@ -276,12 +280,46 @@ export default function CustomerLabels() {
     } catch (e) { fail(e); }
     finally { setBusy(false); }
   };
+  useEffect(() => () => { if (downloadTimer.current) clearTimeout(downloadTimer.current); }, []);
+  const showDownloadNotice = (notice, timeout = 0) => {
+    if (downloadTimer.current) clearTimeout(downloadTimer.current);
+    setDownloadNotice(notice);
+    if (timeout) downloadTimer.current = setTimeout(() => setDownloadNotice(null), timeout);
+  };
+  const recordActivity = (action, number) => {
+    if (!token || !userName) return Promise.resolve();
+    return request("/public-labels/activity", token, {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,row_number:number ?? null}),keepalive:true}).catch(e => { console.warn("Unable to record label activity:",e.message); });
+  };
+  useEffect(() => {
+    if (!batch || !token || !userName) return;
+    const visitKey = token + ":" + userName;
+    if (activeVisit.current === visitKey) return;
+    activeVisit.current = visitKey;
+    recordActivity("site_entered");
+  },[batch?.title,token,userName]);
   const openPdf = async (row, download) => {
-    if (download && downloadingRow !== null) return;
-    if (download) { setDownloadingRow(row.number); notify("Preparing label " + numberText(row.number) + " for download…"); }
+    if (download && downloadLock.current) return;
+    if (download) {
+      downloadLock.current = true;
+      setDownloadingRow(row.number);
+      showDownloadNotice({phase:"loading", number:row.number, progress:null});
+    }
     try {
       const response = await request("/public-labels/slots/" + row.number + "/pdf", token);
-      const blob = await response.blob();
+      let blob;
+      // Stream PDF bytes when supported so the request has visible transfer progress.
+      if (download && response.body?.getReader) {
+        const total = Number(response.headers.get("Content-Length")) || 0;
+        const reader = response.body.getReader(), chunks = [];
+        let loaded = 0;
+        while (true) {
+          const {done, value} = await reader.read();
+          if (done) break;
+          chunks.push(value); loaded += value.byteLength;
+          setDownloadNotice(current => current?.phase === "loading" ? {...current, progress:total ? Math.min(99,Math.round(loaded/total*100)) : null} : current);
+        }
+        blob = new Blob(chunks,{type:response.headers.get("Content-Type") || "application/pdf"});
+      } else blob = await response.blob();
       if (!blob.size || (blob.type && !blob.type.includes("pdf") && blob.type !== "application/octet-stream")) {
         throw new Error("The server did not return a valid PDF. Please try again.");
       }
@@ -293,13 +331,18 @@ export default function CustomerLabels() {
         document.body.appendChild(a);
         a.click();
         a.remove();
-        notify("Download started: Label " + numberText(row.number) + ".");
+        showDownloadNotice({phase:"success",number:row.number},6000);
+        recordActivity("pdf_downloaded",row.number);
         window.setTimeout(() => URL.revokeObjectURL(url), 60000);
       } else {
         setPreview({ url, number: row.number });
+        recordActivity("pdf_previewed",row.number);
       }
-    } catch (e) { fail(e); }
-    finally { if (download) setDownloadingRow(null); }
+    } catch (e) {
+      if (download) showDownloadNotice({phase:"error",number:row.number,detail:e.message || "Please try again."});
+      else fail(e);
+    }
+    finally { if (download) { downloadLock.current = false; setDownloadingRow(null); } }
   };
   const rows = batch?.slots || [];
   const canMove = !busy && carrier === "All" && status === "All" && !search;
@@ -321,24 +364,28 @@ export default function CustomerLabels() {
   );
 
   return <div className="cl-page">
-    <header className="cl-header">
-      <a href="/labels" className="cl-brand"><span className="cl-mark">H</span><span>Hisbenew <small>SHIPPING LABELS</small></span></a>
-      <div className="cl-header-actions">
+    <header className={"cl-header" + (batch ? " cl-command-bar" : "")}>
+      {batch ? <div className="cl-command-identity">
+        <a href="/labels" className="cl-command-logo" aria-label="Hisbenew shipping labels"><span className="cl-mark">H</span></a>
+        <div className="cl-command-title"><span>Hisbenew <i/> Shipping labels</span><h1 title={batch.title}>{batch.title}</h1></div>
+      </div> : <a href="/labels" className="cl-brand"><span className="cl-mark">H</span><span>Hisbenew <small>SHIPPING LABELS</small></span></a>}
+      {batch && <div className="cl-command-metrics" aria-label="Shipping list statistics">
+        <div className="cl-command-metric"><span>Recipients</span><strong>{customerCount}</strong></div>
+        <div className="cl-command-metric cl-metric-ready"><span>Labels ready</span><strong>{uploaded}<small>/{rows.length}</small></strong><div className="cl-mini-track"><i style={{width:(rows.length ? uploaded / rows.length * 100 : 0) + "%"}}/></div></div>
+        <div className="cl-command-metric cl-metric-missing"><span>Missing</span><strong>{Math.max(0, rows.length-uploaded)}</strong></div>
+        <div className="cl-command-metric"><span>Couriers</span><strong>{assigned}</strong></div>
+      </div>}
+      <div className="cl-header-actions cl-command-controls">
+        {batch && <>
+          <button className={"cl-button cl-command-button" + (addressEdit ? " cl-command-active" : "")} aria-pressed={addressEdit} aria-label={addressEdit ? "Done editing addresses" : "Edit addresses"} title={addressEdit ? "Done editing addresses" : "Edit addresses"} onClick={() => setAddressEdit(v => !v)} disabled={busy}><span className="cl-control-symbol" aria-hidden="true">{addressEdit ? "✓" : "✎"}</span><span>{addressEdit ? "Done" : "Edit"}</span></button>
+          <button className="cl-button cl-command-button" aria-label="History" title="History" onClick={loadHistory}><span className="cl-control-symbol" aria-hidden="true">◷</span><span>History</span></button>
+          <button className="cl-button cl-command-button cl-refresh-button" aria-label="Refresh list" title="Refresh list" onClick={refresh} disabled={busy}><span className="cl-control-symbol" aria-hidden="true">↻</span><span className="cl-control-label">Refresh</span></button>
+        </>}
         {batch ? <details className="cl-action-menu"><summary className="cl-button cl-primary">Actions ▾</summary><div className="cl-action-menu-panel">{token && erpToken && <a className="cl-button cl-light" href="/labels?view=lists">Batch lists</a>}{batch && erpToken && !isPublic && <button className="cl-button cl-light" onClick={publish} disabled={busy}>Publish main link</button>}<button className="cl-button cl-light" onClick={() => copy()}>Copy link</button><button className="cl-button cl-light" disabled={busy} onClick={() => bulkInput.current.click()}>Bulk upload PDFs</button><input hidden ref={bulkInput} type="file" accept=".pdf,application/pdf" multiple onChange={uploadBulk}/></div></details> : token && erpToken && <a className="cl-button cl-light" href="/labels?view=lists">Batch lists</a>}
       </div>
     </header>
-    <main className="cl-main">
-      <div className="cl-title">
-        <div><h1>{batch ? batch.title : "Shipping labels"}</h1>
-          <p>{batch ? "Shipping labels and customer details" : "Open a private shipping list or create a new customer batch."}</p></div>
-        {batch && <div className="cl-title-actions"><button className="cl-button cl-subtle" onClick={() => setAddressEdit(v => !v)} disabled={busy}>{addressEdit ? "Done editing addresses" : "✎ Edit addresses"}</button><button className="cl-button cl-subtle cl-history-trigger" onClick={loadHistory}><span aria-hidden="true">◷</span> Change history</button><button className="cl-button cl-subtle" onClick={refresh} disabled={busy}>Refresh</button></div>}
-      </div>
-      {batch && <div className="cl-stat-grid cl-summary-strip">
-        <div className="cl-stat"><span>Recipients</span><strong>{customerCount}<small> total</small></strong></div>
-        <div className="cl-stat"><span>Labels ready</span><strong className="cl-stat-ready">{uploaded}<small> ready</small></strong><div className="cl-track"><i style={{width:((rows.length ? uploaded / rows.length * 100 : 0)) + "%"}}/></div></div>
-        <div className="cl-stat"><span>Awaiting PDF</span><strong>{Math.max(0, rows.length-uploaded)}</strong></div>
-        <div className="cl-stat"><span>Courier assigned</span><strong>{assigned}<small> assigned</small></strong></div>
-      </div>}
+    <main className={"cl-main" + (batch ? " cl-main-compact" : "")}>
+      {!batch && <div className="cl-title"><div><h1>Shipping labels</h1><p>Open a private shipping list or create a new customer batch.</p></div></div>}
       {error && <div role="alert" className="cl-message cl-error">{error}</div>}
       {message && <div role="status" className="cl-message">{message}</div>}
       {loading ? <div className="cl-card cl-empty">Loading labels...</div> : !token ? (
@@ -362,11 +409,11 @@ export default function CustomerLabels() {
         </section>
       ) : batch ? <>
         <section className="cl-card">
-          <div className="cl-toolbar">
+          <div className="cl-toolbar cl-unified-toolbar">
             <div className="cl-tabs" aria-label="Label status">{["All", "Uploaded", "Missing"].map(s => <button key={s} className={status===s ? "active" : ""} onClick={() => setStatus(s)}>{s === "All" ? "All labels" : s}<span>{s === "All" ? rows.length : s === "Uploaded" ? uploaded : rows.length-uploaded}</span></button>)}</div>
-            <div className="cl-search"><input placeholder="Search number, name, address..." aria-label="Search labels" value={search} onChange={e => setSearch(e.target.value)}/></div>
+          <div className="cl-filters cl-inline-filters"><span>Courier</span>{["All", ...availableCarriers].map(c => <button className={carrier===c ? "selected" : ""} key={c} onClick={() => setCarrier(c)}>{c}</button>)}</div>
+            <div className="cl-search"><span className="cl-search-icon" aria-hidden="true">⌕</span><input placeholder="Search number, name, address..." aria-label="Search labels" value={search} onChange={e => setSearch(e.target.value)}/>{search && <button className="cl-search-clear" type="button" aria-label="Clear search" onClick={()=>setSearch("")}>×</button>}</div>
           </div>
-          <div className="cl-filters"><span>Courier</span>{["All", ...availableCarriers].map(c => <button className={carrier===c ? "selected" : ""} key={c} onClick={() => setCarrier(c)}>{c}</button>)}</div>
           <div className="cl-table-wrap">
             <table className="cl-table cl-grid"><thead>
               <tr><th>No.</th><th>Recipient</th><th>Shipping address</th><th>Note</th><th>Courier</th><th>Label PDF</th><th>Actions</th></tr>
@@ -383,20 +430,28 @@ export default function CustomerLabels() {
                 <td className="cl-cell cl-note-cell">{editField(row,"notes","Note",1000,"Add note…")}</td>
                 <td className="cl-cell"><div className="cl-courier-cell">{cleanCourier(row.courier) ? <span className={"cl-carrier-thumb cl-carrier-"+cleanCourier(row.courier).toLowerCase().replace(/[^a-z]/g,"")} title={cleanCourier(row.courier)}>{carrierLogo[cleanCourier(row.courier)] && <img src={carrierLogo[cleanCourier(row.courier)]} alt="" onError={e=>{e.currentTarget.style.display="none";}}/>}<span>{cleanCourier(row.courier) === "Royal Mail" ? "RM" : cleanCourier(row.courier).slice(0,2).toUpperCase()}</span></span> : <span className="cl-carrier-empty">—</span>}{editingCourier === row.number ? <select autoFocus value={cleanCourier(row.courier)} aria-label={"Courier "+numberText(row.number)} onChange={e => {change(row.number,{courier:e.target.value});save(row.number,"courier",e.target.value);setEditingCourier(null);}} onBlur={() => setEditingCourier(null)}><option value="">Select courier</option>{carriers.map(c => <option key={c}>{c}</option>)}</select> : <><strong>{cleanCourier(row.courier) || "Not selected"}</strong><button type="button" className="cl-icon-edit" title="Change courier" aria-label="Edit courier" onClick={() => setEditingCourier(row.number)}>✎</button></>}</div></td>
                 <td className="cl-file-cell"><div className={row.uploaded ? "cl-file cl-ready" : "cl-file"}>{row.uploaded ? "\u2713 " + row.filename : "No PDF"}</div><label className={"cl-upload " + (busy ? "cl-disabled" : "")}>{row.uploaded ? "Replace" : "+ Upload"}<input type="file" hidden accept=".pdf,application/pdf" disabled={busy} onChange={e => uploadSingle(row,e)}/></label></td>
-                <td><div className="cl-actions"><button className="cl-button cl-light" disabled={!row.uploaded} onClick={() => openPdf(row,false)}>Preview</button><button className="cl-button cl-light cl-download-button" disabled={!row.uploaded || downloadingRow !== null} aria-busy={downloadingRow===row.number} onClick={() => openPdf(row,true)}>{downloadingRow===row.number ? <><span className="cl-spinner" aria-hidden="true"/> Preparing…</> : "↓ Download"}</button></div></td>
+                <td><div className="cl-actions"><button className="cl-button cl-light" disabled={!row.uploaded} onClick={() => openPdf(row,false)}>Preview</button><button className="cl-button cl-light cl-download-button" disabled={!row.uploaded || downloadingRow !== null} aria-busy={downloadingRow===row.number} onClick={() => openPdf(row,true)}>{downloadingRow===row.number ? <><span className="cl-spinner" aria-hidden="true"/> Downloading…</> : "↓ Download"}</button></div></td>
               </tr>)}</tbody>
             </table>
             {!visible.length && <div className="cl-empty">No labels match these filters.</div>}
           </div>
-          <div className="cl-footer">Showing {visible.length} of {rows.length} entries</div>
-          <div className="cl-add-row"><button className="cl-button cl-primary" disabled={busy} onClick={async () => { try { const added = await (await request("/public-labels/rows", token, {method:"POST"})).json(); const latest = await (await request("/public-labels/batch", token)).json(); setBatch(latest); notify("Row " + numberText(added.number) + " added."); } catch(e) { fail(e); } }}>+ Add Row</button></div>
+          <div className="cl-footer cl-footer-inline"><span>Showing {visible.length} of {rows.length} entries</span><div className="cl-add-row"><button className="cl-button cl-primary" disabled={busy} onClick={async () => { try { const added = await (await request("/public-labels/rows", token, {method:"POST"})).json(); const latest = await (await request("/public-labels/batch", token)).json(); setBatch(latest); notify("Row " + numberText(added.number) + " added."); } catch(e) { fail(e); } }}>+ Add Row</button></div></div>
         </section>
       </> : <div className="cl-card cl-empty"><h2>Batch unavailable</h2><p>Ask Hisbenew for a valid customer link.</p><a className="cl-button cl-light" href="/labels?view=lists" onClick={forget}>Back to label workspace</a></div>}
     </main>
-    {!userName && <div className="cl-modal-backdrop cl-name-backdrop"><section className="cl-modal cl-name-modal" role="dialog" aria-modal="true" aria-label="Enter your name"><h2>Who is using this shipping list?</h2><p>Enter your name so every change is recorded in the activity history.</p><form onSubmit={saveName}><input autoFocus value={nameDraft} onChange={e=>setNameDraft(e.target.value)} maxLength={80} placeholder="Your full name" required/><button className="cl-button cl-primary" type="submit" disabled={!nameDraft.trim()}>Continue</button></form></section></div>}
-    {historyOpen && <div className="cl-modal-backdrop" onClick={()=>setHistoryOpen(false)}><section className="cl-modal cl-history-modal" role="dialog" aria-modal="true" aria-label="Change history" onClick={e=>e.stopPropagation()}><header><h2>Change history</h2><button className="cl-button cl-light" onClick={()=>setHistoryOpen(false)}>Close</button></header><div className="cl-history-filter"><input placeholder="Filter by person's name" value={historyFilter} onChange={e=>setHistoryFilter(e.target.value)}/><button className="cl-button cl-primary" onClick={loadHistory}>Filter</button></div><div className="cl-history-list">{history.length ? history.map((item,i)=><article key={i}><strong>{item.actor}</strong><span>{item.action.replaceAll("_"," ")}{item.row_number ? " · Row "+numberText(item.row_number) : ""}{item.field ? " · "+item.field : ""}</span><small>{item.old_value || "—"} → {item.new_value || "—"} · {new Date(item.created).toLocaleString()}</small></article>) : <p>No changes recorded yet.</p>}</div></section></div>}
+    {downloadNotice && <aside className={"cl-download-toast cl-toast-"+downloadNotice.phase} role={downloadNotice.phase==="error" ? "alert" : "status"} aria-live="polite">
+      <div className="cl-toast-icon" aria-hidden="true">{downloadNotice.phase==="loading" ? <span className="cl-spinner"/> : downloadNotice.phase==="success" ? "✓" : "!"}</div>
+      <div className="cl-toast-content">
+        <strong>{downloadNotice.phase==="loading" ? "Download requested" : downloadNotice.phase==="success" ? "Download started" : "Download failed"}</strong>
+        <span>{downloadNotice.phase==="loading" ? "Downloading Label "+numberText(downloadNotice.number)+".pdf"+(downloadNotice.progress!==null ? " · "+downloadNotice.progress+"%" : "…") : downloadNotice.phase==="success" ? "Label "+numberText(downloadNotice.number)+".pdf · Check your browser downloads." : downloadNotice.detail}</span>
+        {downloadNotice.phase==="loading" && <div className={"cl-toast-progress"+(downloadNotice.progress===null ? " cl-indeterminate" : "")}><i style={downloadNotice.progress!==null ? {width:downloadNotice.progress+"%"} : undefined}/></div>}
+      </div>
+      {downloadNotice.phase!=="loading" && <button type="button" onClick={()=>showDownloadNotice(null)} className="cl-toast-dismiss" aria-label="Dismiss download notification">×</button>}
+    </aside>}
+    {!userName && <div className="cl-modal-backdrop cl-name-backdrop"><section className="cl-modal cl-name-modal" role="dialog" aria-modal="true" aria-label="Enter your name"><h2>Who is using this shipping list?</h2><p>Enter your name to record your visit and activity in the shared history.</p><form onSubmit={saveName}><input autoFocus value={nameDraft} onChange={e=>setNameDraft(e.target.value)} maxLength={80} placeholder="Your full name" required/><button className="cl-button cl-primary" type="submit" disabled={!nameDraft.trim()}>Continue</button></form></section></div>}
+    {historyOpen && <div className="cl-modal-backdrop" onClick={()=>setHistoryOpen(false)}><section className="cl-modal cl-history-modal" role="dialog" aria-modal="true" aria-label="History" onClick={e=>e.stopPropagation()}><header><h2>Activity history</h2><button className="cl-button cl-light" onClick={()=>setHistoryOpen(false)}>Close</button></header><div className="cl-history-filter"><input placeholder="Filter by person's name" value={historyFilter} onChange={e=>setHistoryFilter(e.target.value)}/><button className="cl-button cl-primary" onClick={loadHistory}>Filter</button></div><div className="cl-history-list">{history.length ? history.map((item,i)=><article key={i}><strong>{item.actor}</strong><span>{{site_entered:"Visited page",pdf_previewed:"Previewed label",pdf_downloaded:"Download started",pdf_opened:"Opened PDF",pdf_uploaded:"Uploaded PDF",pdf_replaced:"Replaced PDF",row_moved:"Moved row",row_added:"Added row",row_deleted:"Deleted row",field_updated:"Edited field"}[item.action] || item.action.replaceAll("_"," ")}{item.row_number ? " · No. "+numberText(item.row_number) : ""}{item.field && item.field!=="pdf" ? " · "+item.field.replaceAll("_"," ") : ""}</span><small>{(item.old_value != null || item.new_value != null) && <>{item.old_value || "—"} → {item.new_value || "—"} · </>}{new Date(item.created).toLocaleString()}</small></article>) : <p>No activity recorded yet.</p>}</div></section></div>}
     {preview && <div className="cl-modal-backdrop" onClick={() => setPreview(null)}><section className="cl-modal" role="dialog" aria-modal="true" aria-label="PDF label preview" onClick={e => e.stopPropagation()}>
-      <header className="cl-pdf-toolbar"><h2>Label {numberText(preview.number)} <span>PDF preview</span></h2><a className="cl-button cl-light cl-pdf-open" href={preview.url} target="_blank" rel="noopener noreferrer">Open PDF ↗</a><a className="cl-button cl-light" href={preview.url} download={numberText(preview.number)+".pdf"}>↓ Download</a><button className="cl-button cl-light" onClick={() => setPreview(null)}>Close</button></header>
+      <header className="cl-pdf-toolbar"><h2>Label {numberText(preview.number)} <span>PDF preview</span></h2><a className="cl-button cl-light cl-pdf-open" href={preview.url} target="_blank" rel="noopener noreferrer" onClick={()=>recordActivity("pdf_opened",preview.number)}>Open PDF ↗</a><a className="cl-button cl-light" href={preview.url} download={"Label-"+numberText(preview.number)+".pdf"} onClick={()=>{showDownloadNotice({phase:"success",number:preview.number},6000);recordActivity("pdf_downloaded",preview.number);}}>↓ Download</a><button className="cl-button cl-light" onClick={() => setPreview(null)}>Close</button></header>
       <div className="cl-pdf-stage"><iframe className="cl-pdf-frame" title={"Label " + numberText(preview.number)} src={preview.url+"#toolbar=1&navpanes=0&zoom=100"} referrerPolicy="no-referrer"/></div>
     </section></div>}
   </div>;

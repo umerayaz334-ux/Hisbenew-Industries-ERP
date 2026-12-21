@@ -48,6 +48,11 @@ class SlotMove(BaseModel):
     target: int = Field(ge=1)
 
 
+class ActivityEvent(BaseModel):
+    action: Literal["site_entered", "pdf_previewed", "pdf_downloaded", "pdf_opened"]
+    row_number: int | None = Field(default=None, ge=1)
+
+
 EXTRA_FIELDS = ("company", "city_state", "zip_code", "address_check", "notes")
 
 
@@ -316,6 +321,19 @@ def read_batch(request: Request, response: Response):
         return {"title": batch["title"], "slots": slots(connection, batch["id"])}
 
 
+@router.post("/public-labels/activity", status_code=201)
+def record_activity(payload: ActivityEvent, request: Request, response: Response):
+    """Record named visits and read-only PDF actions from the shared workspace."""
+    response.headers.update(PRIVATE)
+    with db() as connection:
+        batch_id = access_batch(connection, request)["id"]
+        actor = actor_name(request)
+        if (payload.action == "site_entered") != (payload.row_number is None):
+            raise HTTPException(422, "A PDF activity must include its label number; visits must not.")
+        audit(connection, batch_id, actor, payload.action, payload.row_number)
+        return {"recorded": True}
+
+
 @router.get("/public-labels/history")
 def label_history(request: Request, response: Response, actor: str = ""):
     response.headers.update(PRIVATE)
@@ -394,13 +412,17 @@ async def upload_pdf(number: int, request: Request, response: Response, only_mis
         raise HTTPException(422, "This file is not a valid PDF.")
     filename = f"{number:02d}.pdf"
     with db() as connection:
+        connection.execute("BEGIN IMMEDIATE")
         access_batch(connection, request)
-        cursor = connection.execute("INSERT INTO slots(batch_id,number,pdf,filename) VALUES(?,?,?,?) ON CONFLICT(batch_id,number) DO UPDATE SET pdf=CASE WHEN ? THEN COALESCE(slots.pdf,excluded.pdf) ELSE excluded.pdf END, filename=CASE WHEN ? AND slots.pdf IS NOT NULL THEN slots.filename ELSE excluded.filename END",
-          (batch_id, number, bytes(content), filename, int(only_missing), int(only_missing)))
+        previous = connection.execute("SELECT filename,pdf IS NOT NULL AS uploaded FROM slots WHERE batch_id=? AND number=?", (batch_id, number)).fetchone()
+        skipped = bool(only_missing and previous is not None and previous["uploaded"])
+        if not skipped:
+            connection.execute("INSERT INTO slots(batch_id,number,pdf,filename) VALUES(?,?,?,?) ON CONFLICT(batch_id,number) DO UPDATE SET pdf=excluded.pdf, filename=excluded.filename",
+              (batch_id, number, bytes(content), filename))
+            replaced = previous is not None and previous["uploaded"]
+            audit(connection, batch_id, actor, "pdf_replaced" if replaced else "pdf_uploaded", number, "pdf", previous["filename"] if replaced else None, filename)
         row = connection.execute("SELECT number,name,company,address,city_state,zip_code,address_check,courier,notes,filename,pdf IS NOT NULL AS uploaded FROM slots WHERE batch_id=? AND number=?", (batch_id,number)).fetchone()
-        if cursor.rowcount:
-            audit(connection, batch_id, actor, "pdf_uploaded", number, "pdf", None, filename)
-        return {**dict(row), "skipped": bool(only_missing and cursor.rowcount == 0)}
+        return {**dict(row), "skipped": skipped}
 
 
 @router.get("/public-labels/slots/{number}/pdf")
