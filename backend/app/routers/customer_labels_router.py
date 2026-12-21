@@ -369,20 +369,43 @@ def record_activity(payload: ActivityEvent, request: Request, response: Response
         return {"recorded": True}
 
 
-@router.get("/public-labels/history")
-def label_history(request: Request, response: Response, actor: str = "",
-                  category: str = "", row_number: int | None = Query(None, ge=1),
-                  before: int | None = Query(None, ge=1), limit: int = Query(100, ge=1, le=500)):
-    response.headers.update(PRIVATE)
+def require_history_pin(request: Request):
     supplied_pin = request.headers.get("X-Label-History-Pin", "")
     if not hmac.compare_digest(supplied_pin.encode(), HISTORY_PIN.encode()):
         raise HTTPException(403, "Incorrect history PIN.")
+
+
+def history_people(connection, batch_id):
+    # All people ever recorded in this batch; independent of timeline filters/pagination.
+    # SQLite's single MAX selects the display name from the newest matching event.
+    return [row["actor"].strip() for row in connection.execute(
+        """SELECT actor, MAX(id) AS latest_id FROM label_audit
+           WHERE batch_id=? AND trim(actor)<>''
+           GROUP BY lower(trim(actor)) ORDER BY actor COLLATE NOCASE""", (batch_id,)
+    ).fetchall()]
+
+
+@router.get("/public-labels/history/people")
+def label_history_people(request: Request, response: Response):
+    response.headers.update(PRIVATE)
+    require_history_pin(request)
+    with db() as connection:
+        batch_id = access_batch(connection, request)["id"]
+        return {"people": history_people(connection, batch_id)}
+
+
+@router.get("/public-labels/history")
+def label_history(request: Request, response: Response, actor: str = "", actor_exact: bool = False,
+                  category: str = "", row_number: int | None = Query(None, ge=1),
+                  before: int | None = Query(None, ge=1), limit: int = Query(100, ge=1, le=500)):
+    response.headers.update(PRIVATE)
+    require_history_pin(request)
     with db() as connection:
         batch_id = access_batch(connection, request)["id"]
         query = "SELECT id,actor,action,row_number,field,old_value,new_value,created FROM label_audit WHERE batch_id=?"
         args = [batch_id]
         if actor.strip():
-            query += " AND instr(lower(actor),lower(?))>0"
+            query += " AND lower(trim(actor))=lower(?)" if actor_exact else " AND instr(lower(actor),lower(?))>0"
             args.append(actor.strip())
         if category in ACTIVITY_GROUPS:
             actions = ACTIVITY_GROUPS[category]
@@ -397,7 +420,8 @@ def label_history(request: Request, response: Response, actor: str = "",
         query += " ORDER BY id DESC LIMIT ?"
         args.append(limit+1)
         rows = [dict(row) for row in connection.execute(query, args).fetchall()]
-        return {"entries": rows[:limit], "next_before": rows[limit-1]["id"] if len(rows)>limit else None}
+        return {"entries": rows[:limit], "next_before": rows[limit-1]["id"] if len(rows)>limit else None,
+                "people": history_people(connection, batch_id)}
 
 
 @router.post("/public-labels/rows")

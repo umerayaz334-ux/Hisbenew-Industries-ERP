@@ -120,6 +120,17 @@ class CustomerLabelsTest(unittest.TestCase):
             self.assertIsNotNone(page["next_before"])
             page2 = client.get("/public-labels/history?category=pdf&row_number=1&limit=1&before="+str(page["next_before"]), headers={**share,"X-Label-History-Pin":"0000"}).json()
             self.assertNotEqual(page["entries"][0]["id"], page2["entries"][0]["id"])
+            history_headers = {**share, "X-Label-History-Pin":"0000"}
+            self.assertEqual(client.get("/public-labels/history/people", headers=share).status_code, 403)
+            self.assertEqual(client.get("/public-labels/history/people", headers=history_headers).json()["people"], ["Test User"])
+            self.assertEqual(client.post("/public-labels/activity", headers={**share,"X-Label-User":"Test User Two"}, json={"action":"site_entered"}).status_code, 201)
+            self.assertEqual(client.post("/public-labels/activity", headers={**share,"X-Label-User":"test user"}, json={"action":"site_entered"}).status_code, 201)
+            people = client.get("/public-labels/history/people", headers=history_headers).json()["people"]
+            self.assertEqual([person.lower() for person in people], ["test user","test user two"])
+            exact = client.get("/public-labels/history?actor=Test%20User&actor_exact=true&limit=1", headers=history_headers).json()
+            self.assertEqual(exact["entries"][0]["actor"].lower(), "test user")
+            self.assertEqual([person.lower() for person in exact["people"]], ["test user","test user two"])
+            self.assertEqual(client.get("/public-labels/history/people", headers={**other_share,"X-Label-History-Pin":"0000"}).json()["people"], [])
             self.assertEqual(sum(event["action"] == "pdf_uploaded" for event in history), 2)
             self.assertEqual(sum(event["action"] == "pdf_replaced" for event in history), 1)
             self.assertEqual(client.get("/public-labels/history", headers={**other_share,"X-Label-History-Pin":"0000"}).json()["entries"], [])

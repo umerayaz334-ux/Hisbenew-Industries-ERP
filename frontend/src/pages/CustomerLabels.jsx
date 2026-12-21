@@ -117,6 +117,9 @@ export default function CustomerLabels() {
   const [history, setHistory] = useState([]);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyFilter, setHistoryFilter] = useState("");
+  const [historyPeople,setHistoryPeople] = useState([]);
+  const [peopleSearch,setPeopleSearch] = useState("");
+  const peoplePicker=useRef(null);
   const [historyCategory, setHistoryCategory] = useState("");
   const [historyRow, setHistoryRow] = useState("");
   const [historyNext, setHistoryNext] = useState(null);
@@ -462,13 +465,15 @@ export default function CustomerLabels() {
     if(!silent) setHistoryLoading(true);
     try {
       const query = new URLSearchParams({limit:"100"});
-      if(options.actor.trim())query.set("actor",options.actor.trim());
+      if(options.actor.trim()){query.set("actor",options.actor.trim());query.set("actor_exact","true");}
       if(options.category)query.set("category",options.category);
       if(options.row && /^\d+$/.test(options.row) && Number(options.row)>0)query.set("row_number",options.row);
       if(before)query.set("before",String(before));
       const data = await (await request("/public-labels/history?"+query,token,{headers:{"X-Label-History-Pin":historyPin.current}})).json();
       setHistory(current => before ? [...current,...(data.entries||[])] : data.entries||[]);
-      setHistoryNext(data.next_before || null); return true;
+      setHistoryNext(data.next_before || null);
+      if(Array.isArray(data.people))setHistoryPeople(data.people);
+      return true;
     }catch(e){if (e.status===403) {setPinError("Incorrect history PIN."); historyPin.current="";} else {setPinError("Unable to load history. Please try again.");if(!silent)fail(e);} return false;}
     finally{if(!silent)setHistoryLoading(false);}
   };
@@ -482,7 +487,20 @@ export default function CustomerLabels() {
     await recordActivity("history_opened");
     fetchHistory(null,historyOptions.current,true);
   };
-  const closeHistory = () => {setHistoryOpen(false);setHistory([]);setHistoryNext(null);historyPin.current="";recordActivity("history_closed");};
+  const closeHistory = () => {setHistoryOpen(false);setHistory([]);setHistoryNext(null);setHistoryPeople([]);setPeopleSearch("");historyPin.current="";recordActivity("history_closed");};
+  const chooseHistoryPerson = person => {
+    setHistoryFilter(person);setPeopleSearch("");
+    if(peoplePicker.current)peoplePicker.current.open=false;
+    historyOptions.current={actor:person,category:historyCategory,row:historyRow};
+    fetchHistory(null,historyOptions.current);
+  };
+  const refreshHistoryPeople = async () => {
+    if(!historyPin.current || document.visibilityState==="hidden")return;
+    try {
+      const data=await (await request("/public-labels/history/people",token,{headers:{"X-Label-History-Pin":historyPin.current}})).json();
+      if(historyPin.current && Array.isArray(data.people))setHistoryPeople(data.people);
+    } catch {}
+  };
   const applyHistoryFilters = event => {
     event?.preventDefault();
     historyOptions.current={actor:historyFilter,category:historyCategory,row:historyRow};
@@ -490,10 +508,13 @@ export default function CustomerLabels() {
   };
   useEffect(()=>{
     if(!historyOpen)return;
-    const key = e=>{if(e.key==="Escape")closeHistory();};
-    window.addEventListener("keydown",key);
-    return ()=>window.removeEventListener("keydown",key);
-  },[historyOpen]);
+    const key = e=>{if(e.key==="Escape"){if(peoplePicker.current?.open){peoplePicker.current.open=false;return;}closeHistory();}};
+    const outside=e=>{if(peoplePicker.current?.open&&!peoplePicker.current.contains(e.target))peoplePicker.current.open=false;};
+    window.addEventListener("keydown",key);document.addEventListener("pointerdown",outside);
+    refreshHistoryPeople();
+    const timer=window.setInterval(refreshHistoryPeople,8000);
+    return ()=>{window.removeEventListener("keydown",key);document.removeEventListener("pointerdown",outside);window.clearInterval(timer);};
+  },[historyOpen,token]);
   const addRow = async () => { setBusy(true); try { const added = await (await request("/public-labels/rows", token, {method:"POST"})).json(); const latest = await (await request("/public-labels/batch", token)).json(); setBatch(latest); notify("Row " + numberText(added.number) + " added."); } catch(e) { fail(e); } finally { setBusy(false); } };
   const visible = rows.filter(row =>
     (carrier === "All" || cleanCourier(row.courier) === carrier) &&
@@ -616,7 +637,15 @@ export default function CustomerLabels() {
     {historyOpen && <div className="cl-modal-backdrop cl-history-backdrop" onClick={closeHistory}><section className="cl-modal cl-history-modal cl-activity-drawer" role="dialog" aria-modal="true" aria-label="History" onClick={e=>e.stopPropagation()}>
       <header className="cl-drawer-header"><div><h2>History</h2><p>Activity across the shared workspace</p></div><button className="cl-button cl-light" aria-label="Close history" onClick={closeHistory}>✕</button></header>
       <form className="cl-history-filter cl-activity-filters" onSubmit={applyHistoryFilters}>
-        <input aria-label="Filter by name" placeholder="Search person…" value={historyFilter} onChange={e=>setHistoryFilter(e.target.value)}/>
+        <details className="cl-people-picker" ref={peoplePicker} onToggle={e=>{if(!e.currentTarget.open)setPeopleSearch("");}}>
+          <summary aria-label="Filter by person" title={historyFilter||"All people"}><span>{historyFilter||"All people ("+historyPeople.length+")"}</span><span aria-hidden="true">⌄</span></summary>
+          <div className="cl-people-menu"><input type="search" aria-label="Search people" placeholder="Search person…" value={peopleSearch} onChange={e=>setPeopleSearch(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")e.preventDefault();}}/>
+            <div className="cl-people-menu-options"><button type="button" className={!historyFilter?"selected":""} onClick={()=>chooseHistoryPerson("")}>All people <small>{historyPeople.length}</small></button>
+              {historyPeople.filter(person=>person.toLowerCase().includes(peopleSearch.trim().toLowerCase())).map(person=><button type="button" key={person} className={historyFilter.toLowerCase()===person.toLowerCase()?"selected":""} onClick={()=>chooseHistoryPerson(person)}><span className="cl-person-initials" aria-hidden="true">{initials(person)}</span><span>{person}</span>{historyFilter.toLowerCase()===person.toLowerCase()&&<span className="cl-person-check" aria-hidden="true">✓</span>}</button>)}
+              {!historyPeople.length&&<p>No visitors recorded yet.</p>}{historyPeople.length>0&&!historyPeople.some(person=>person.toLowerCase().includes(peopleSearch.trim().toLowerCase()))&&<p>No matching people.</p>}
+            </div>
+          </div>
+        </details>
         <select aria-label="Activity type" value={historyCategory} onChange={e=>setHistoryCategory(e.target.value)}><option value="">All actions</option><option value="visits">Visits</option><option value="pdf">PDF activity</option><option value="changes">Edits & rows</option><option value="uploads">Uploads</option><option value="navigation">Navigation</option></select>
         <input aria-label="Label number" placeholder="Label no." inputMode="numeric" value={historyRow} onChange={e=>setHistoryRow(e.target.value.replace(/[^0-9]/g,""))}/>
         <button className="cl-button cl-primary" type="submit">Filter</button>
