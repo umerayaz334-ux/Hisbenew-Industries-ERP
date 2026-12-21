@@ -41,7 +41,7 @@ const activityLabels = {
   pdf_download_failed:"Download failed",pdf_uploaded:"Uploaded PDF",pdf_replaced:"Replaced PDF",
   row_moved:"Moved row",row_added:"Added row",row_deleted:"Deleted row",field_updated:"Edited field",
   filter_status:"Changed label filter",filter_courier:"Changed courier filter",search_used:"Searched labels",
-  search_cleared:"Cleared search",edit_enabled:"Enabled address editing",edit_disabled:"Finished address editing",
+  search_cleared:"Cleared search",edit_enabled:"Enabled editing",edit_disabled:"Finished editing",
   list_refreshed:"Refreshed list",history_opened:"Opened history",history_closed:"Closed history",
   link_copied:"Copied list link",bulk_upload_started:"Started bulk upload",bulk_upload_finished:"Finished bulk upload",
   upload_failed:"Upload failed"
@@ -93,6 +93,13 @@ export default function CustomerLabels() {
   const downloadTimer = useRef(null);
   const activeVisit = useRef("");
   const [preview, setPreview] = useState(null);
+  const [previewPage,setPreviewPage] = useState(1);
+  const [previewFit,setPreviewFit] = useState("label");
+  const [previewImage,setPreviewImage] = useState(null);
+  const [previewPages,setPreviewPages] = useState(1);
+  const [previewLoading,setPreviewLoading] = useState(false);
+  const [previewError,setPreviewError] = useState("");
+  const previewRecorded=useRef(null);
   const bulkInput = useRef(null);
   const excelInput = useRef(null);
   const pendingSaves = useRef(new Set());
@@ -222,6 +229,7 @@ export default function CustomerLabels() {
     ...current, slots: current.slots.map((row) => row.number === number ? { ...row, ...values } : row),
   }));
   const save = async (number, field, value) => {
+    if (!addressEdit) return;
     const work = request("/public-labels/slots/" + number, token, {
         method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ [field]: value }),
       });
@@ -409,8 +417,8 @@ export default function CustomerLabels() {
         recordActivity("pdf_downloaded",row.number);
         window.setTimeout(() => URL.revokeObjectURL(url), 60000);
       } else {
+        previewRecorded.current=null;setPreviewPage(1);setPreviewFit("label");setPreviewPages(1);setPreviewImage(null);setPreviewError("");setPreviewLoading(true);
         setPreview({ url, number: row.number });
-        recordActivity("pdf_previewed",row.number);
       }
     } catch (e) {
       recordActivity(download ? "pdf_download_failed" : "pdf_preview_failed",row.number);
@@ -419,8 +427,24 @@ export default function CustomerLabels() {
     }
     finally { if (download) { downloadLock.current = false; setDownloadingRow(null); } }
   };
+  useEffect(()=>{
+    if(!preview?.url||!token)return;
+    let active=true;const controller=new AbortController();
+    setPreviewLoading(true);setPreviewImage(null);setPreviewError("");
+    const render=async()=>{
+      try{
+        const path="/public-labels/slots/"+preview.number+"/preview?page="+previewPage+"&fit="+previewFit;
+        const data=await (await request(path,token,{signal:controller.signal})).json();
+        if(!active)return;
+        if(!data.image||!data.pages)throw new Error("No preview image returned.");
+        setPreviewImage("data:image/png;base64,"+data.image);setPreviewPages(data.pages);
+        if(previewRecorded.current!==preview.url){previewRecorded.current=preview.url;recordActivity("pdf_previewed",preview.number);}
+      }catch(error){if(active){setPreviewError("Preview could not be loaded. Use Open PDF or Download.");recordActivity("pdf_preview_failed",preview.number);}}
+      finally{if(active)setPreviewLoading(false);}
+    };render();return()=>{active=false;controller.abort();};
+  },[preview?.url,previewPage,previewFit,token]);
   const rows = batch?.slots || [];
-  const canMove = !busy && carrier === "All" && status === "All" && !search;
+  const canMove = addressEdit && !busy && carrier === "All" && status === "All" && !search;
   const uploaded = rows.filter(row => row.uploaded).length;
   const customerCount = rows.filter(row => row.name || row.address).length;
   const assigned = rows.filter(row => row.courier).length;
@@ -428,7 +452,10 @@ export default function CustomerLabels() {
   useEffect(() => {
     if (carrier !== "All" && !availableCarriers.includes(carrier)) setCarrier("All");
   }, [carrier, rows]);
-  const editField = (row, key, label, max, placeholder = "", disabled = false) => <input value={row[key] || ""} maxLength={max} placeholder={placeholder} disabled={disabled} aria-label={label+" "+numberText(row.number)} title={key === "notes" && row.notes ? row.notes : undefined} onChange={e => change(row.number,{[key]:e.target.value})} onFocus={e => {e.target.dataset.original=e.target.value;}} onBlur={e => {if(e.target.dataset.original!==e.target.value) save(row.number,key,e.target.value);}}/>;
+  const editField = (row, key, label, max, placeholder = "", disabled = false) => {
+    if (!addressEdit || disabled) return <span className={"cl-readonly-field cl-field-"+key+(row[key]?"":" cl-field-empty")} title={row[key] || ""} aria-label={label+" "+numberText(row.number)}>{row[key] || (key==="notes"?"No note":"—")}</span>;
+    return <input value={row[key] || ""} maxLength={max} placeholder={placeholder} aria-label={label+" "+numberText(row.number)} title={key === "notes" && row.notes ? row.notes : undefined} onChange={e => change(row.number,{[key]:e.target.value})} onFocus={e => {e.target.dataset.original=e.target.value;}} onBlur={e => {if(e.target.dataset.original!==e.target.value) save(row.number,key,e.target.value);}}/>;
+  };
   const saveName = (event) => { event.preventDefault(); const value = nameDraft.trim(); if (!value) return; try { sessionStorage.setItem("hisbenew.labels.actor", value); } catch {} setUserName(value); };
   
   const fetchHistory = async (before=null,options=historyOptions.current,silent=false) => {
@@ -474,11 +501,11 @@ export default function CustomerLabels() {
     (!search || [numberText(row.number), ...columns.map(([key]) => row[key]), row.courier].some(v => String(v || "").toLowerCase().includes(search.toLowerCase())))
   );
 
-  return <div className={"cl-page" + (batch ? " cl-future" : "")}>
+  return <div className={"cl-page" + (batch ? " cl-future" : "") + (addressEdit?" cl-editing":" cl-viewing")}>
     <header className={"cl-header" + (batch ? " cl-command-bar" : "")}>
       {batch ? <div className="cl-command-identity">
         <a href="/labels" className="cl-command-logo" aria-label="Hisbenew shipping labels"><span className="cl-mark">H</span></a>
-        <div className="cl-command-title"><span>Hisbenew / Shipment workspace</span><h1 title={batch.title}>{batch.title}</h1></div>
+        <div className="cl-command-title"><span>Hisbenew / Shipment workspace</span><h1 title={batch.title==="Customer Shipping List By Proximity"?"Whip it up Engraving":batch.title}>{batch.title==="Customer Shipping List By Proximity"?"Whip it up Engraving":batch.title}</h1></div>
       </div> : <a href="/labels" className="cl-brand"><span className="cl-mark">H</span><span>Hisbenew <small>SHIPPING LABELS</small></span></a>}
       {batch && <div className="cl-command-metrics" aria-label="Shipping list statistics">
         <div className="cl-command-metric"><span>Recipients</span><strong>{customerCount}</strong></div>
@@ -488,7 +515,7 @@ export default function CustomerLabels() {
       </div>}
       <div className="cl-header-actions cl-command-controls">
         {batch && <>
-          <button className={"cl-button cl-command-button" + (addressEdit ? " cl-command-active" : "")} aria-pressed={addressEdit} aria-label={addressEdit ? "Done editing addresses" : "Edit addresses"} title={addressEdit ? "Done editing addresses" : "Edit addresses"} onClick={() => {setAddressEdit(!addressEdit);recordActivity(addressEdit ? "edit_disabled" : "edit_enabled");}} disabled={busy}><span className="cl-control-symbol" aria-hidden="true">{addressEdit ? "✓" : "✎"}</span><span>{addressEdit ? "Done" : "Edit"}</span></button>
+          <button className={"cl-button cl-command-button" + (addressEdit ? " cl-command-active" : "")} aria-pressed={addressEdit} aria-label={addressEdit ? "Done editing details" : "Edit customer details"} title={addressEdit ? "Done editing details" : "Edit customer details"} onClick={() => {setEditingCourier(null);setAddressEdit(!addressEdit);recordActivity(addressEdit ? "edit_disabled" : "edit_enabled");}} disabled={busy}><span className="cl-control-symbol" aria-hidden="true">{addressEdit ? "✓" : "✎"}</span><span>{addressEdit ? "Done" : "Edit"}</span></button>
           <button className="cl-button cl-command-button" aria-label="History" title="History" onClick={openHistory}><span className="cl-control-symbol" aria-hidden="true">◷</span><span>History</span></button>
           <button className="cl-button cl-command-button cl-refresh-button" aria-label="Refresh list" title="Refresh list" onClick={refresh} disabled={busy}><span className="cl-control-symbol" aria-hidden="true">↻</span><span className="cl-control-label">Refresh</span></button>
         </>}
@@ -521,12 +548,12 @@ export default function CustomerLabels() {
         </section>
       ) : batch ? <>
         <section className="cl-card cl-queue">
-          <div className="cl-queue-heading"><div><h2>Shipment queue</h2></div><div className="cl-queue-progress" title={uploaded+" labels ready"}><i style={{width:(rows.length?uploaded/rows.length*100:0)+"%"}}/></div><span className="cl-queue-percent">{rows.length?Math.round(uploaded/rows.length*100):0}% complete</span><button className="cl-button cl-light cl-quick-add" disabled={busy} onClick={addRow}>＋ Add row</button></div>
           <div className="cl-toolbar cl-unified-toolbar">
             <div className="cl-tabs" aria-label="Label status">{["All", "Uploaded", "Missing"].map(s => <button key={s} className={status===s ? "active" : ""} onClick={() => selectStatus(s)}>{s === "All" ? "All labels" : s}<span>{s === "All" ? rows.length : s === "Uploaded" ? uploaded : rows.length-uploaded}</span></button>)}</div>
           <div className="cl-filters cl-inline-filters"><span>Courier</span>{["All", ...availableCarriers].map(c => <button className={carrier===c ? "selected" : ""} key={c} onClick={() => selectCarrier(c)}>{c}</button>)}</div>
             {isMobile && <select className="cl-mobile-filter" aria-label="Filter by courier" value={carrier} onChange={e=>selectCarrier(e.target.value)}><option value="All">All couriers</option>{availableCarriers.map(c=><option key={c} value={c}>{c}</option>)}</select>}
             <div className="cl-search"><span className="cl-search-icon" aria-hidden="true">⌕</span><input placeholder="Search number, name, address..." aria-label="Search labels" value={search} onChange={e => updateSearch(e.target.value)}/>{search && <button className="cl-search-clear" type="button" aria-label="Clear search" onClick={()=>updateSearch("")}>×</button>}</div>
+            <div className="cl-toolbar-progress"><div className="cl-queue-progress" title={uploaded+" labels ready"}><i style={{width:(rows.length?uploaded/rows.length*100:0)+"%"}}/></div><span className="cl-queue-percent">{rows.length?Math.round(uploaded/rows.length*100):0}% complete</span><button className="cl-button cl-light cl-quick-add" disabled={busy} onClick={addRow}>＋ Add row</button></div>
           </div>
           {isMobile ? <div className="cl-mobile-list" role="list" aria-label="Customer shipping list">{visible.map(row=>{
             const n=numberText(row.number), courier=cleanCourier(row.courier), expanded=activeMobileActions===row.number;
@@ -546,9 +573,9 @@ export default function CustomerLabels() {
               {expanded && <div className="cl-mobile-details" id={detailsId}>
                 <div className="cl-mob-detail-group"><span className="cl-mob-detail-label">Recipient</span><div className="cl-mob-edit-name">{editField(row,"name","Customer name",160,"Customer name")}{editField(row,"company","Company",240,"Company")}</div></div>
                 <div className="cl-mob-detail-group"><span className="cl-mob-detail-label">Shipping address</span>{addressEdit?<div className="cl-mob-address-edit">{editField(row,"address","Street address",600,"Street address")}<div className="cl-mob-city-zip">{editField(row,"city_state","City & state",160,"City & state")}{editField(row,"zip_code","ZIP code",30,"ZIP")}</div></div>:<address className="cl-mob-address"><span>{row.address||"No street address"}</span>{locality&&<span>{locality}</span>}</address>}</div>
-                <div className="cl-mob-detail-group"><span className="cl-mob-detail-label">Note</span><textarea rows={1} value={row.notes||""} maxLength={1000} placeholder="Add a note…" aria-label={"Note "+n} onChange={e=>change(row.number,{notes:e.target.value})} onFocus={e=>{e.target.dataset.original=e.target.value;}} onBlur={e=>{if(e.target.dataset.original!==e.target.value)save(row.number,"notes",e.target.value);}}/></div>
-                <div className="cl-mob-detail-meta"><div className="cl-mob-detail-group"><span className="cl-mob-detail-label">Courier</span><select value={courier} aria-label={"Courier "+n} onChange={e=>{change(row.number,{courier:e.target.value});save(row.number,"courier",e.target.value);}}><option value="">Select courier</option>{carriers.map(c=><option key={c}>{c}</option>)}</select></div><div className="cl-mob-detail-group"><span className="cl-mob-detail-label">Label PDF</span><div className="cl-mob-file-info"><span className={row.uploaded?"cl-mob-file-ready":"cl-mob-file-missing"}>{row.uploaded?(row.filename||n+".pdf"):"Missing PDF"}</span>{row.uploaded&&<label className={"cl-mob-replace"+(busy?" cl-disabled":"")}>Replace<input type="file" hidden accept=".pdf,application/pdf" aria-label={"Replace label "+n} disabled={busy} onChange={e=>uploadSingle(row,e)}/></label>}</div></div></div>
-                <div className="cl-mob-row-management"><button type="button" className="cl-button cl-light" aria-label={"Move row "+n+" up"} disabled={!canMove||row.number===1} onClick={()=>move(row.number,row.number-1)}>↑ Move up</button><button type="button" className="cl-button cl-light" aria-label={"Move row "+n+" down"} disabled={!canMove} onClick={()=>move(row.number,row.number+1)}>↓ Move down</button><button type="button" className="cl-button cl-mob-delete" aria-label={"Remove row "+n} disabled={busy} onClick={()=>removeRow(row)}>Remove</button></div>
+                <div className="cl-mob-detail-group"><span className="cl-mob-detail-label">Note</span>{addressEdit?<textarea rows={1} value={row.notes||""} maxLength={1000} placeholder="Add a note…" aria-label={"Note "+n} onChange={e=>change(row.number,{notes:e.target.value})} onFocus={e=>{e.target.dataset.original=e.target.value;}} onBlur={e=>{if(e.target.dataset.original!==e.target.value)save(row.number,"notes",e.target.value);}}/>:<span className="cl-mob-readonly-note">{row.notes||"No note"}</span>}</div>
+                <div className="cl-mob-detail-meta"><div className="cl-mob-detail-group"><span className="cl-mob-detail-label">Courier</span>{addressEdit?<select value={courier} aria-label={"Courier "+n} onChange={e=>{change(row.number,{courier:e.target.value});save(row.number,"courier",e.target.value);}}><option value="">Select courier</option>{carriers.map(c=><option key={c}>{c}</option>)}</select>:<span className="cl-mob-readonly-courier">{courier||"Not selected"}</span>}</div><div className="cl-mob-detail-group"><span className="cl-mob-detail-label">Label PDF</span><div className="cl-mob-file-info"><span className={row.uploaded?"cl-mob-file-ready":"cl-mob-file-missing"}>{row.uploaded?(row.filename||n+".pdf"):"Missing PDF"}</span>{row.uploaded&&<label className={"cl-mob-replace"+(busy?" cl-disabled":"")}>Replace<input type="file" hidden accept=".pdf,application/pdf" aria-label={"Replace label "+n} disabled={busy} onChange={e=>uploadSingle(row,e)}/></label>}</div></div></div>
+
               </div>}
             </article>;
           })}{!visible.length&&<div className="cl-empty">No labels match these filters.</div>}</div>:<div className="cl-table-wrap">
@@ -556,16 +583,14 @@ export default function CustomerLabels() {
               <tr><th>No.</th><th>Recipient</th><th>Shipping address</th><th>Note</th><th>Courier</th><th>Label PDF</th><th>Actions</th></tr>
             </thead>
               <tbody>{visible.map(row => <tr key={row.number} className={(row.uploaded ? "cl-row-ready" : "cl-row-missing") + (dragOver===row.number ? " cl-drop-target" : "")} onDragOver={e => {if(canMove && dragSource.current !== null){e.preventDefault();setDragOver(row.number);}}} onDrop={e => {e.preventDefault(); if(canMove && dragSource.current !== null) move(dragSource.current,row.number);}}>
-                <td className="cl-row-number"><div className={"cl-row-controls " + (activeMobileActions===row.number ? "cl-mobile-actions-open" : "")}><span className="cl-number cl-desktop-number">{numberText(row.number)}</span><button type="button" className="cl-number cl-mobile-actions-toggle" aria-label={"Show actions for row " + numberText(row.number)} aria-expanded={activeMobileActions===row.number} onClick={() => setActiveMobileActions(activeMobileActions===row.number ? null : row.number)}>{numberText(row.number)}</button><div className="cl-reorder">
+                <td className="cl-row-number"><div className={"cl-row-controls " + (activeMobileActions===row.number ? "cl-mobile-actions-open" : "")}><span className="cl-number cl-desktop-number">{numberText(row.number)}</span><button type="button" className="cl-number cl-mobile-actions-toggle" aria-label={"Show actions for row " + numberText(row.number)} aria-expanded={activeMobileActions===row.number} onClick={() => setActiveMobileActions(activeMobileActions===row.number ? null : row.number)}>{numberText(row.number)}</button><div className="cl-reorder" hidden={!addressEdit}>
                   <button type="button" title="Drag to rearrange" aria-label={"Drag row " + numberText(row.number)} draggable={canMove} disabled={!canMove} onDragStart={e => {dragSource.current=row.number; e.dataTransfer.setData("text/plain",String(row.number)); e.dataTransfer.effectAllowed="move";}} onDragEnd={() => {dragSource.current=null;setDragOver(null);}}>&#8942;&#8942;</button>
-                  <button type="button" title="Move up" aria-label={"Move row " + numberText(row.number) + " up"} disabled={!canMove || row.number===1} onClick={() => move(row.number,row.number-1)}>&#8593;</button>
-                  <button type="button" title="Move down" aria-label={"Move row " + numberText(row.number) + " down"} disabled={!canMove || false} onClick={() => move(row.number,row.number+1)}>&#8595;</button>
-                  <button type="button" className="cl-remove-row" title="Remove row" aria-label={"Remove row " + numberText(row.number)} disabled={busy} onClick={() => removeRow(row)}>&#128465;</button>
+
                 </div></div></td>
                 <td className="cl-cell cl-recipient"><div className="cl-recipient-name">{editField(row,"name","Customer name",160,"Add customer")}</div>{editField(row,"company","Company",240,"Company")}</td>
                 <td className="cl-cell cl-address"><div>{editField(row,"address","Street address",600,"Street address",!addressEdit)}</div><div className="cl-address-details">{editField(row,"city_state","City & state",160,"City & state",!addressEdit)}{editField(row,"zip_code","ZIP code",30,"ZIP",!addressEdit)}</div></td>
                 <td className="cl-cell cl-note-cell">{editField(row,"notes","Note",1000,"Add note…")}</td>
-                <td className="cl-cell"><div className="cl-courier-cell">{cleanCourier(row.courier) ? <span className={"cl-carrier-thumb cl-carrier-"+cleanCourier(row.courier).toLowerCase().replace(/[^a-z]/g,"")} title={cleanCourier(row.courier)}>{carrierLogo[cleanCourier(row.courier)] && <img src={carrierLogo[cleanCourier(row.courier)]} alt="" onError={e=>{e.currentTarget.style.display="none";}}/>}<span>{cleanCourier(row.courier) === "Royal Mail" ? "RM" : cleanCourier(row.courier).slice(0,2).toUpperCase()}</span></span> : <span className="cl-carrier-empty">—</span>}{editingCourier === row.number ? <select autoFocus value={cleanCourier(row.courier)} aria-label={"Courier "+numberText(row.number)} onChange={e => {change(row.number,{courier:e.target.value});save(row.number,"courier",e.target.value);setEditingCourier(null);}} onBlur={() => setEditingCourier(null)}><option value="">Select courier</option>{carriers.map(c => <option key={c}>{c}</option>)}</select> : <><strong>{cleanCourier(row.courier) || "Not selected"}</strong><button type="button" className="cl-icon-edit" title="Change courier" aria-label="Edit courier" onClick={() => setEditingCourier(row.number)}>✎</button></>}</div></td>
+                <td className="cl-cell"><div className="cl-courier-cell">{cleanCourier(row.courier) ? <span className={"cl-carrier-thumb cl-carrier-"+cleanCourier(row.courier).toLowerCase().replace(/[^a-z]/g,"")} title={cleanCourier(row.courier)}>{carrierLogo[cleanCourier(row.courier)] && <img src={carrierLogo[cleanCourier(row.courier)]} alt="" onError={e=>{e.currentTarget.style.display="none";}}/>}<span>{cleanCourier(row.courier) === "Royal Mail" ? "RM" : cleanCourier(row.courier).slice(0,2).toUpperCase()}</span></span> : <span className="cl-carrier-empty">—</span>}{addressEdit && editingCourier === row.number ? <select autoFocus value={cleanCourier(row.courier)} aria-label={"Courier "+numberText(row.number)} onChange={e => {change(row.number,{courier:e.target.value});save(row.number,"courier",e.target.value);setEditingCourier(null);}} onBlur={() => setEditingCourier(null)}><option value="">Select courier</option>{carriers.map(c => <option key={c}>{c}</option>)}</select> : <><strong>{cleanCourier(row.courier) || "Not selected"}</strong>{addressEdit&&<button type="button" className="cl-icon-edit" title="Change courier" aria-label="Edit courier" onClick={() => setEditingCourier(row.number)}>✎</button>}</>}</div></td>
                 <td className="cl-file-cell"><div className={row.uploaded ? "cl-file cl-ready" : "cl-file"}>{row.uploaded ? "\u2713 " + row.filename : "No PDF"}</div><label className={"cl-upload " + (busy ? "cl-disabled" : "")}>{row.uploaded ? "Replace" : "+ Upload"}<input type="file" hidden accept=".pdf,application/pdf" disabled={busy} onChange={e => uploadSingle(row,e)}/></label></td>
                 <td><div className="cl-actions"><button className="cl-button cl-light" disabled={!row.uploaded} onClick={() => openPdf(row,false)}>Preview</button><button className="cl-button cl-light cl-download-button" disabled={!row.uploaded || downloadingRow !== null} aria-busy={downloadingRow===row.number} onClick={() => openPdf(row,true)}>{downloadingRow===row.number ? <><span className="cl-spinner" aria-hidden="true"/> Downloading…</> : "↓ Download"}</button></div></td>
               </tr>)}</tbody>
@@ -602,9 +627,11 @@ export default function CustomerLabels() {
         return <div className="cl-activity-event" key={item.id??i}>{(!previous || new Date(previous.created).toLocaleDateString()!==new Date(item.created).toLocaleDateString()) && <div className="cl-activity-date">{day}</div>}<article><div className={"cl-event-icon cl-event-"+kind} aria-hidden="true">{activityIcon[kind]}</div><div className="cl-event-main"><div className="cl-event-top"><strong>{item.actor}</strong><time dateTime={item.created}>{new Date(item.created).toLocaleTimeString(undefined,{hour:"2-digit",minute:"2-digit",second:"2-digit"})}</time></div><div className="cl-event-action">{activityLabels[item.action]||item.action.replaceAll("_"," ")}{item.row_number ? <span className="cl-event-row">Label {numberText(item.row_number)}</span> : null}</div>{item.field && item.field!=="pdf" && <small>{item.field.replaceAll("_"," ")}</small>}{(item.old_value != null || item.new_value != null) && <small className="cl-event-detail">{item.old_value!=null ? (item.old_value||"—")+" → " : ""}{item.new_value||"—"}</small>}</div></article></div>;
       }):<p>No matching activity recorded.</p>}{historyNext && <button className="cl-button cl-light cl-load-history" disabled={historyLoading} onClick={()=>fetchHistory(historyNext)}>Load older activity</button>}</div>
     </section></div>}
-    {preview && <div className="cl-modal-backdrop" onClick={closePreview}><section className="cl-modal" role="dialog" aria-modal="true" aria-label="PDF label preview" onClick={e => e.stopPropagation()}>
-      <header className="cl-pdf-toolbar"><h2>Label {numberText(preview.number)} <span>PDF preview</span></h2><a className="cl-button cl-light cl-pdf-open" href={preview.url} target="_blank" rel="noopener noreferrer" onClick={()=>recordActivity("pdf_opened",preview.number)}>Open PDF ↗</a><a className="cl-button cl-light" href={preview.url} download={"Label-"+numberText(preview.number)+".pdf"} onClick={()=>{recordActivity("pdf_download_requested",preview.number);showDownloadNotice({phase:"success",number:preview.number},6000);recordActivity("pdf_downloaded",preview.number);}}>↓ Download</a><button className="cl-button cl-light" onClick={closePreview}>Close</button></header>
-      <div className="cl-pdf-stage"><iframe className="cl-pdf-frame" title={"Label " + numberText(preview.number)} src={preview.url+"#toolbar=1&navpanes=0&zoom=100"} referrerPolicy="no-referrer"/></div>
+    {preview && <div className="cl-modal-backdrop cl-render-backdrop" onClick={closePreview}><section className="cl-modal cl-render-modal" role="dialog" aria-modal="true" aria-label="PDF label preview" onClick={e=>e.stopPropagation()}>
+      <header className="cl-pdf-toolbar cl-render-toolbar"><h2>Label {numberText(preview.number)} <span>PDF preview</span></h2><a className="cl-button cl-light cl-pdf-open" href={preview.url} target="_blank" rel="noopener noreferrer" onClick={()=>recordActivity("pdf_opened",preview.number)}>Open PDF ↗</a><a className="cl-button cl-light" href={preview.url} download={"Label-"+numberText(preview.number)+".pdf"} onClick={()=>{recordActivity("pdf_download_requested",preview.number);showDownloadNotice({phase:"success",number:preview.number},6000);recordActivity("pdf_downloaded",preview.number);}}>↓ Download</a><button className="cl-button cl-light" onClick={closePreview}>Close</button></header>
+      <div className="cl-preview-controls"><div className="cl-preview-fit" aria-label="Preview fit mode"><button type="button" className={previewFit==="label"?"active":""} aria-pressed={previewFit==="label"} onClick={()=>setPreviewFit("label")}>Fit label</button><button type="button" className={previewFit==="page"?"active":""} aria-pressed={previewFit==="page"} onClick={()=>setPreviewFit("page")}>Full page</button></div>{previewPages>1&&<div className="cl-preview-pages"><button className="cl-button cl-light" aria-label="Previous PDF page" disabled={previewPage<=1||previewLoading} onClick={()=>setPreviewPage(p=>p-1)}>‹</button><span>{previewPage} of {previewPages}</span><button className="cl-button cl-light" aria-label="Next PDF page" disabled={previewPage>=previewPages||previewLoading} onClick={()=>setPreviewPage(p=>p+1)}>›</button></div>}</div>
+      <div className="cl-render-stage">{previewLoading?<div className="cl-render-status" role="status"><span className="cl-spinner" aria-hidden="true"/> Preparing label preview…</div>:previewError?<div className="cl-render-status cl-render-error" role="alert">{previewError}</div>:previewImage?<img className="cl-render-image" src={previewImage} alt={"Full preview of label "+numberText(preview.number)+", page "+previewPage}/>:null}</div>
     </section></div>}
+
   </div>;
 }

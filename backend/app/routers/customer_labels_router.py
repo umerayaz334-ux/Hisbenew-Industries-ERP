@@ -1,10 +1,13 @@
 """Shared customer label batches; share tokens grant access to one batch only."""
+import base64
 import hashlib
+import math
 import hmac
 import os
 import re
 import secrets
 import sqlite3
+import threading
 from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 from io import BytesIO
@@ -20,6 +23,7 @@ from ..config import APP_DATA_DIR, SECRET_KEY
 router = APIRouter(tags=["customer-labels"])
 DB_PATH = APP_DATA_DIR / "customer-labels.sqlite3"
 MAX_PDF_BYTES = 10 * 1024 * 1024
+PDF_PREVIEW_LOCK = threading.Lock()
 HISTORY_PIN = os.environ.get("LABEL_HISTORY_PIN", "0000")
 PRIVATE = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
            "X-Content-Type-Options": "nosniff"}
@@ -484,3 +488,64 @@ def get_pdf(number: int, request: Request):
             raise HTTPException(404, "No PDF uploaded for this label.")
         return Response(content=row["pdf"], media_type="application/pdf",
                         headers={**PRIVATE, "Content-Disposition": f'attachment; filename="{number:02d}.pdf"'})
+
+
+@router.get("/public-labels/slots/{number}/preview")
+def render_pdf_preview(number: int, request: Request, response: Response,
+                       page: int = Query(1, ge=1), fit: Literal["page", "label"] = "label"):
+    """Render a bounded, read-only image so mobile browsers need no native PDF viewer."""
+    response.headers.update(PRIVATE)
+    slot_number(number)
+    with db() as connection:
+        batch = access_batch(connection, request)
+        row = connection.execute("SELECT pdf FROM slots WHERE batch_id=? AND number=?",
+                                 (batch["id"], number)).fetchone()
+        if row is None or row["pdf"] is None:
+            raise HTTPException(404, "No PDF uploaded for this label.")
+        pdf_bytes = row["pdf"]
+
+    try:
+        import pypdfium2 as pdfium
+        from PIL import Image, ImageChops
+
+        # PDFium's native API is not thread-safe across parallel rendering calls.
+        with PDF_PREVIEW_LOCK:
+            document = pdfium.PdfDocument(pdf_bytes)
+            try:
+                page_count = len(document)
+                if page > page_count:
+                    raise HTTPException(404, "PDF page not found.")
+                pdf_page = document[page-1]
+                try:
+                    width, height = pdf_page.get_size()
+                    if not all(math.isfinite(v) and v > 0 for v in (width, height)):
+                        raise ValueError("Invalid PDF page dimensions")
+                    scale = min(2.5, 1800 / max(width, height))
+                    bitmap = pdf_page.render(scale=scale, fill_color=(255, 255, 255, 255))
+                    try:
+                        image = bitmap.to_pil().convert("RGB").copy()
+                    finally:
+                        bitmap.close()
+                finally:
+                    pdf_page.close()
+            finally:
+                document.close()
+
+        # Label fit trims only the surrounding white space in the preview.
+        # The original PDF and full-page preview are unchanged.
+        if fit == "label":
+            difference = ImageChops.difference(image, Image.new("RGB", image.size, "white"))
+            bounds = difference.convert("L").point(lambda value: 255 if value > 8 else 0).getbbox()
+            if bounds:
+                pad = max(18, round(max(image.size)*0.015))
+                left, top, right, bottom = bounds
+                image = image.crop((max(0,left-pad),max(0,top-pad),
+                                    min(image.width,right+pad),min(image.height,bottom+pad)))
+        stream = BytesIO()
+        image.save(stream, format="PNG")
+        return {"page": page, "pages": page_count, "width": image.width, "height": image.height,
+                "image": base64.b64encode(stream.getvalue()).decode("ascii")}
+    except HTTPException:
+        raise
+    except Exception as error:
+        raise HTTPException(422, "Unable to render this PDF. Open or download the original instead.") from error

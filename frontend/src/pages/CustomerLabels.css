@@ -809,3 +809,73 @@
   .cl-future .cl-queue-progress{width:25px}
   .cl-future .cl-queue-percent{font-size:9px}
 }
+
+/* View mode is actual non-editable text, not a disguised input. */
+.cl-future .cl-readonly-field{display:block;min-width:0;max-width:100%;padding:3px 5px;line-height:1.4;font-size:12px;color:#53677f;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:default;user-select:text}
+.cl-future .cl-readonly-field.cl-field-empty{color:#98a5b7}
+.cl-future .cl-recipient-name .cl-readonly-field{font-size:14px;font-weight:750;color:#1e3350;line-height:1.4;padding-top:4px;padding-bottom:3px}
+.cl-future .cl-recipient>.cl-readonly-field{font-size:11px;color:#75859a}
+.cl-future .cl-address>.cl-readonly-field,.cl-future .cl-address>div:first-child .cl-readonly-field{font-weight:600}
+.cl-future .cl-address-details>.cl-field-city_state{flex:1 1 0}
+.cl-future .cl-address-details>.cl-field-zip_code{flex:0 0 72px;width:72px}
+.cl-future .cl-note-cell .cl-readonly-field{color:#60748e;font-weight:500}
+.cl-future .cl-note-cell .cl-readonly-field.cl-field-empty{color:#9aa7b9}
+.cl-future.cl-viewing .cl-reorder{display:none!important}
+.cl-future.cl-editing .cl-reorder{border-radius:7px;padding:3px;bottom:0}
+.cl-future.cl-editing .cl-reorder button{width:27px;height:24px;font-size:15px}
+.cl-future.cl-editing .cl-command-bar .cl-command-active{background:#1761cb;color:#fff;border-color:#1761cb}
+.cl-mob-readonly-note,.cl-mob-readonly-courier{display:block;color:#334c6a;font-size:13px;line-height:1.4;overflow-wrap:anywhere}
+.cl-future .cl-mobile-details .cl-readonly-field{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;padding:0;font-size:13px}
+.cl-future .cl-mobile-details .cl-field-name{font-size:14px;font-weight:750;color:#192e49}
+.cl-future .cl-mobile-details .cl-field-company{font-size:12px;color:#677b95}
+.cl-future .cl-mobile-details .cl-mob-edit-name{gap:3px}
+
+/* Raster preview fits the entire label/page inside the viewport on every browser. */
+.cl-future .cl-render-backdrop{display:flex;align-items:center;justify-content:center;padding:12px}
+.cl-future .cl-render-modal{display:flex;flex-direction:column;position:relative;width:min(1030px,96vw);max-width:1030px;height:min(92dvh,980px);max-height:92dvh;overflow:hidden;border-radius:15px;padding:0;background:#f3f6fa}
+.cl-future .cl-render-toolbar{display:flex;align-items:center;flex-wrap:nowrap;flex:0 0 auto;gap:8px;padding:10px 15px;background:#fff;border-bottom:1px solid #e1e8f1}
+.cl-future .cl-render-toolbar h2{flex:1;min-width:0;margin:0;color:#183354;font-size:18px;font-weight:750;white-space:nowrap}
+.cl-future .cl-render-toolbar h2 span{color:#8291a4;font-size:12px;font-weight:500;margin-left:5px}
+.cl-preview-controls{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:0 0 auto;background:#fff;border-bottom:1px solid #dce5f1;padding:7px 12px}
+.cl-preview-fit{display:inline-flex;gap:3px;padding:3px;background:#f0f4f9;border:1px solid #e0e7f1;border-radius:9px}
+.cl-preview-fit button{padding:7px 12px;border:1px solid transparent;border-radius:6px;background:none;color:#6b7d93;font:650 12px/1.25 Inter,"Segoe UI",sans-serif;cursor:pointer}
+.cl-preview-fit button.active{background:#fff;border-color:#ccdcf2;color:#1761cb;box-shadow:0 1px 3px #213d6919}
+.cl-preview-pages{display:flex;align-items:center;gap:8px;color:#647c97;font-size:12px;font-weight:650}
+.cl-preview-pages .cl-button{padding:5px 10px;font-size:17px}
+.cl-render-stage{flex:1 1 0;min-height:0;min-width:0;position:relative;display:grid;place-items:center;background:#eaf0f6;padding:14px;overflow:hidden}
+.cl-render-image{position:absolute;inset:12px;display:block;width:calc(100% - 24px);height:calc(100% - 24px);object-fit:contain;object-position:center}
+.cl-render-status{display:flex;align-items:center;justify-content:center;gap:10px;text-align:center;color:#657b97;max-width:90%;font-size:14px}
+.cl-render-error{color:#9c423b}
+@media(max-width:760px){
+  .cl-future .cl-render-backdrop{padding:0;position:fixed;inset:0;align-items:stretch}
+  .cl-future .cl-render-modal{height:100dvh;max-height:100dvh;width:100%;max-width:100%;border:0;border-radius:0;box-shadow:none}
+  .cl-future .cl-render-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;padding:10px 9px}
+  .cl-future .cl-render-toolbar h2{grid-column:1/-1;font-size:17px}
+  .cl-future .cl-render-toolbar .cl-button{font-size:11px;padding:8px 9px;min-height:36px}
+  .cl-preview-controls{padding:6px 9px}
+  .cl-preview-fit button{padding:6px 8px;font-size:11px}
+  .cl-render-stage{padding:6px}
+  .cl-render-image{inset:6px;width:calc(100% - 12px);height:calc(100% - 12px)}
+}
+
+/* One-line queue toolbar on desktop; phone controls wrap into compact rows. */
+.cl-future .cl-unified-toolbar{gap:9px;padding:9px 12px}
+.cl-future .cl-unified-toolbar .cl-inline-filters{flex:0 1 auto}
+.cl-future .cl-unified-toolbar .cl-search{margin-left:auto;flex:1 1 250px;min-width:140px;max-width:310px}
+.cl-toolbar-progress{flex:0 0 auto;display:flex;align-items:center;gap:9px;min-width:0}
+.cl-toolbar-progress .cl-queue-progress{width:clamp(40px,5.5vw,100px);margin-left:0}
+.cl-toolbar-progress .cl-quick-add{white-space:nowrap}
+@media(max-width:1050px) and (min-width:761px){
+  .cl-future .cl-unified-toolbar{flex-wrap:wrap}
+  .cl-future .cl-unified-toolbar .cl-inline-filters{order:0;flex-basis:auto}
+  .cl-future .cl-unified-toolbar .cl-search{flex:1 1 180px;min-width:150px}
+  .cl-toolbar-progress{margin-left:auto}
+}
+@media(max-width:760px){
+  .cl-future .cl-unified-toolbar{display:grid;grid-template-columns:minmax(0,1fr) minmax(92px,112px);gap:6px;padding:8px 9px 7px}
+  .cl-future .cl-unified-toolbar .cl-search{grid-column:1;grid-row:2;max-width:none;min-width:0;width:100%;margin:0}
+  .cl-toolbar-progress{grid-column:1/-1;grid-row:3;gap:8px;justify-content:flex-start}
+  .cl-toolbar-progress .cl-queue-progress{width:65px}
+  .cl-toolbar-progress .cl-queue-percent{font-size:10px}
+  .cl-toolbar-progress .cl-quick-add{margin-left:auto;padding:5px 9px;min-height:28px}
+}

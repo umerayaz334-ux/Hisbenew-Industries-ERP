@@ -1,3 +1,4 @@
+import base64
 import io
 import tempfile
 import unittest
@@ -70,6 +71,17 @@ class CustomerLabelsTest(unittest.TestCase):
             skipped = client.put("/public-labels/slots/1/pdf?only_missing=true", content=alternative.getvalue(), headers=upload_headers)
             self.assertTrue(skipped.json()["skipped"])
             self.assertEqual(client.get("/public-labels/slots/1/pdf", headers=share).content, pdf)
+            preview = client.get("/public-labels/slots/1/preview?fit=page", headers=share)
+            self.assertEqual(preview.status_code, 200)
+            data = preview.json()
+            self.assertEqual(data["page"], 1)
+            self.assertEqual(data["pages"], 1)
+            self.assertTrue(base64.b64decode(data["image"]).startswith(b"\x89PNG\r\n\x1a\n"))
+            self.assertLessEqual(max(data["width"], data["height"]), 1801)
+            self.assertEqual(client.get("/public-labels/slots/1/preview?page=2", headers=share).status_code, 404)
+            self.assertEqual(client.get("/public-labels/slots/1/preview", headers=other_share).status_code, 404)
+            self.assertEqual(client.get("/public-labels/slots/1/preview").status_code, 404)
+
             inserted = client.put("/public-labels/slots/2/pdf?only_missing=true", content=alternative.getvalue(), headers=upload_headers)
             self.assertFalse(inserted.json()["skipped"])
             self.assertEqual(client.get("/public-labels/slots/2/pdf", headers=share).content, alternative.getvalue())
