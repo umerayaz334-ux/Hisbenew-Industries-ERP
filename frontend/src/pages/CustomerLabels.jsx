@@ -51,7 +51,9 @@ async function request(path, token, options = {}, staff = false) {
   const response = await fetch(API_BASE_URL + path, { ...options, headers, cache: "no-store" });
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
-    throw new Error(typeof body.detail === "string" ? body.detail : "Request failed. Please try again.");
+    const error = new Error(typeof body.detail === "string" ? body.detail : "Request failed. Please try again.");
+    error.status = response.status;
+    throw error;
   }
   return response;
 }
@@ -305,23 +307,38 @@ export default function CustomerLabels() {
       showDownloadNotice({phase:"loading", number:row.number, progress:null});
     }
     try {
-      const response = await request("/public-labels/slots/" + row.number + "/pdf", token);
       let blob;
-      // Stream PDF bytes when supported so the request has visible transfer progress.
-      if (download && response.body?.getReader) {
-        const total = Number(response.headers.get("Content-Length")) || 0;
-        const reader = response.body.getReader(), chunks = [];
-        let loaded = 0;
-        while (true) {
-          const {done, value} = await reader.read();
-          if (done) break;
-          chunks.push(value); loaded += value.byteLength;
-          setDownloadNotice(current => current?.phase === "loading" ? {...current, progress:total ? Math.min(99,Math.round(loaded/total*100)) : null} : current);
+      // A backend restart or short connection interruption can fail an otherwise valid GET.
+      // Only retry the read, never the browser download or activity event.
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          if (download && attempt > 0) showDownloadNotice({phase:"loading", number:row.number, progress:null, retry:attempt});
+          const response = await request("/public-labels/slots/" + row.number + "/pdf", token);
+          if (download && response.body?.getReader) {
+            const total = Number(response.headers.get("Content-Length")) || 0;
+            const reader = response.body.getReader(), chunks = [];
+            let loaded = 0;
+            while (true) {
+              const {done, value} = await reader.read();
+              if (done) break;
+              chunks.push(value); loaded += value.byteLength;
+              setDownloadNotice(current => current?.phase === "loading" ? {...current, progress:total ? Math.min(99,Math.round(loaded/total*100)) : null} : current);
+            }
+            blob = new Blob(chunks,{type:response.headers.get("Content-Type") || "application/pdf"});
+          } else blob = await response.blob();
+          if (!blob.size || (blob.type && !blob.type.includes("pdf") && blob.type !== "application/octet-stream")) {
+            throw new Error("The server did not return a valid PDF. Please try again.");
+          }
+          break;
+        } catch (error) {
+          const temporary = error instanceof TypeError || error.status === 408 || error.status === 429 || error.status >= 500;
+          if (!temporary || attempt === 2) {
+            if (temporary) throw new Error("Connection interrupted. Please check your internet and try again.");
+            throw error;
+          }
+          if (download) showDownloadNotice({phase:"loading",number:row.number,progress:null,retry:attempt + 1});
+          await new Promise(resolve => setTimeout(resolve, 900 * (attempt + 1)));
         }
-        blob = new Blob(chunks,{type:response.headers.get("Content-Type") || "application/pdf"});
-      } else blob = await response.blob();
-      if (!blob.size || (blob.type && !blob.type.includes("pdf") && blob.type !== "application/octet-stream")) {
-        throw new Error("The server did not return a valid PDF. Please try again.");
       }
       const url = URL.createObjectURL(blob);
       if (download) {
@@ -443,7 +460,7 @@ export default function CustomerLabels() {
       <div className="cl-toast-icon" aria-hidden="true">{downloadNotice.phase==="loading" ? <span className="cl-spinner"/> : downloadNotice.phase==="success" ? "✓" : "!"}</div>
       <div className="cl-toast-content">
         <strong>{downloadNotice.phase==="loading" ? "Download requested" : downloadNotice.phase==="success" ? "Download started" : "Download failed"}</strong>
-        <span>{downloadNotice.phase==="loading" ? "Downloading Label "+numberText(downloadNotice.number)+".pdf"+(downloadNotice.progress!==null ? " · "+downloadNotice.progress+"%" : "…") : downloadNotice.phase==="success" ? "Label "+numberText(downloadNotice.number)+".pdf · Check your browser downloads." : downloadNotice.detail}</span>
+        <span>{downloadNotice.phase==="loading" ? (downloadNotice.retry ? "Reconnecting to download Label " : "Downloading Label ")+numberText(downloadNotice.number)+".pdf"+(downloadNotice.progress!==null ? " · "+downloadNotice.progress+"%" : "…") : downloadNotice.phase==="success" ? "Label "+numberText(downloadNotice.number)+".pdf · Check your browser downloads." : downloadNotice.detail}</span>
         {downloadNotice.phase==="loading" && <div className={"cl-toast-progress"+(downloadNotice.progress===null ? " cl-indeterminate" : "")}><i style={downloadNotice.progress!==null ? {width:downloadNotice.progress+"%"} : undefined}/></div>}
       </div>
       {downloadNotice.phase!=="loading" && <button type="button" onClick={()=>showDownloadNotice(null)} className="cl-toast-dismiss" aria-label="Dismiss download notification">×</button>}
