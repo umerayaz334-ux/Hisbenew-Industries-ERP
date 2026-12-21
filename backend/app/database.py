@@ -1304,6 +1304,10 @@ def migrate_database():
             connection.execute(text("ALTER TABLE service_taker_manufacturing_orders ADD COLUMN IF NOT EXISTS shipping_address TEXT"))
             connection.execute(text("ALTER TABLE service_taker_manufacturing_orders ADD COLUMN IF NOT EXISTS shipping_weight_kg FLOAT"))
             connection.execute(text("ALTER TABLE service_taker_manufacturing_orders ADD COLUMN IF NOT EXISTS shipping_cost FLOAT NOT NULL DEFAULT 0"))
+            connection.execute(text("ALTER TABLE service_taker_manufacturing_orders ADD COLUMN IF NOT EXISTS shipping_service VARCHAR"))
+            connection.execute(text("ALTER TABLE service_taker_manufacturing_orders ADD COLUMN IF NOT EXISTS shipping_internal_note TEXT"))
+            connection.execute(text("ALTER TABLE service_taker_shipping_requests ADD COLUMN IF NOT EXISTS shipping_service VARCHAR"))
+            connection.execute(text("ALTER TABLE service_taker_shipping_requests ADD COLUMN IF NOT EXISTS internal_note TEXT"))
             connection.execute(text("CREATE INDEX IF NOT EXISTS ix_service_taker_manufacturing_product_id ON service_taker_manufacturing_orders(product_id)"))
             connection.execute(text("ALTER TABLE service_taker_orders ADD COLUMN IF NOT EXISTS shipping_request_type VARCHAR DEFAULT 'stock' NOT NULL"))
             connection.execute(text("ALTER TABLE service_taker_orders ADD COLUMN IF NOT EXISTS manufacturing_order_id INTEGER REFERENCES service_taker_manufacturing_orders(id)"))
@@ -2376,7 +2380,14 @@ def migrate_database():
                 "shipping_address": "TEXT",
                 "shipping_weight_kg": "FLOAT",
                 "shipping_cost": "FLOAT NOT NULL DEFAULT 0",
+                "shipping_service": "VARCHAR",
+                "shipping_internal_note": "TEXT",
             }
+            shipping_request_columns = [row[1] for row in connection.execute(text("PRAGMA table_info(service_taker_shipping_requests)"))]
+            if shipping_request_columns:
+                for column_name, column_def in {"shipping_service": "VARCHAR", "internal_note": "TEXT"}.items():
+                    if column_name not in shipping_request_columns:
+                        connection.execute(text(f"ALTER TABLE service_taker_shipping_requests ADD COLUMN {column_name} {column_def}"))
             for column_name, column_def in manufacturing_order_media_columns.items():
                 if column_name not in manufacturing_order_columns:
                     connection.execute(

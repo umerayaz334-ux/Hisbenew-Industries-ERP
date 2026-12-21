@@ -842,7 +842,7 @@ def manufacturing_order_response(order: ServiceTakerManufacturingOrder) -> dict:
     }
 
 
-def shipping_request_response(shipment: ServiceTakerShippingRequest) -> dict:
+def shipping_request_response(shipment: ServiceTakerShippingRequest, *, include_internal_note: bool = False) -> dict:
     return {
         "id": shipment.id,
         "service_taker_id": shipment.service_taker_id,
@@ -858,13 +858,15 @@ def shipping_request_response(shipment: ServiceTakerShippingRequest) -> dict:
         "shipping_cost": float(shipment.shipping_cost or 0),
         "courier": shipment.courier,
         "tracking_number": shipment.tracking_number,
+        "shipping_service": shipment.shipping_service,
+        **({"internal_note": shipment.internal_note} if include_internal_note else {}),
         "currency": shipment.service_taker.currency if shipment.service_taker else "USD",
         "created_at": shipment.created_at,
         "updated_at": shipment.updated_at,
     }
 
 
-def manufacturing_shipping_request_response(order: ServiceTakerManufacturingOrder) -> dict:
+def manufacturing_shipping_request_response(order: ServiceTakerManufacturingOrder, *, include_internal_note: bool = False) -> dict:
     return {
         "id": order.id,
         "request_type": "manufacturing",
@@ -882,6 +884,8 @@ def manufacturing_shipping_request_response(order: ServiceTakerManufacturingOrde
         "shipping_cost": float(order.shipping_cost or 0),
         "courier": order.courier,
         "tracking_number": order.tracking_number,
+        "shipping_service": order.shipping_service,
+        **({"internal_note": order.shipping_internal_note} if include_internal_note else {}),
         "currency": order.service_taker.currency if order.service_taker else "USD",
         "created_at": order.created_at,
         "updated_at": order.updated_at,
@@ -935,6 +939,8 @@ def add_manufacturing_update(
 def dashboard_response(
     db: Session,
     clients: list[ServiceTaker],
+    *,
+    include_internal_note: bool = False,
 ) -> dict:
     client_ids = [client.id for client in clients]
     if not client_ids:
@@ -1051,9 +1057,9 @@ def dashboard_response(
         2,
     )
     combined_shipping_requests = [
-        shipping_request_response(shipment) for shipment in shipping_requests
+        shipping_request_response(shipment, include_internal_note=include_internal_note) for shipment in shipping_requests
     ] + [
-        manufacturing_shipping_request_response(order)
+        manufacturing_shipping_request_response(order, include_internal_note=include_internal_note)
         for order in manufacturing_orders
         if order.shipping_requested
     ]
@@ -1898,12 +1904,16 @@ def attach_payment_proof(payment: ServiceTakerManufacturingPayment, upload: Uplo
 
 @router.get("/admin/dashboard")
 def admin_dashboard(request: Request, db: Session = Depends(get_db)):
-    require_admin(request, db)
-    clients = db.query(ServiceTaker).order_by(
+    actor = require_admin(request, db)
+    tenant_id = getattr(request.state, "tenant_id", None) or actor.tenant_id
+    query = db.query(ServiceTaker)
+    if tenant_id is not None:
+        query = query.filter(ServiceTaker.tenant_id == tenant_id)
+    clients = query.order_by(
         ServiceTaker.created_at.desc(),
         ServiceTaker.id.desc(),
     ).all()
-    return dashboard_response(db, clients)
+    return dashboard_response(db, clients, include_internal_note=True)
 
 
 @router.get("/admin/clients/{client_id}/statement")
@@ -3129,6 +3139,8 @@ def admin_delete_manufacturing_shipping(request_id: int, request: Request, db: S
     order.shipping_address = None
     order.shipping_weight_kg = None
     order.shipping_cost = 0
+    order.shipping_service = None
+    order.shipping_internal_note = None
     order.courier = None
     order.tracking_number = None
     order.updated_at = datetime.utcnow()
@@ -3210,10 +3222,12 @@ def create_shipping_request_for_client(
         shipment.shipping_cost = round(float(admin_details.shipping_cost or 0), 2)
         shipment.courier = clean_text(admin_details.courier)
         shipment.tracking_number = clean_text(admin_details.tracking_number)
+        shipment.shipping_service = clean_text(admin_details.shipping_service) or None
+        shipment.internal_note = clean_text(admin_details.internal_note) or None
     db.add(shipment)
     db.commit()
     db.refresh(shipment)
-    return shipping_request_response(shipment)
+    return shipping_request_response(shipment, include_internal_note=admin_details is not None)
 
 
 @router.post("/admin/shipping-requests", status_code=201)
@@ -3247,13 +3261,17 @@ def admin_update_shipping_request(
     request: Request,
     db: Session = Depends(get_db),
 ):
-    require_admin(request, db)
-    shipment = db.query(ServiceTakerShippingRequest).filter(ServiceTakerShippingRequest.id == request_id).one_or_none()
+    actor = require_admin(request, db)
+    tenant_id = getattr(request.state, "tenant_id", None) or actor.tenant_id
+    query = db.query(ServiceTakerShippingRequest).filter(ServiceTakerShippingRequest.id == request_id)
+    if tenant_id is not None:
+        query = query.join(ServiceTaker, ServiceTaker.id == ServiceTakerShippingRequest.service_taker_id).filter(ServiceTaker.tenant_id == tenant_id)
+    shipment = query.one_or_none()
     if not shipment:
         raise HTTPException(status_code=404, detail="Shipping request not found.")
     for field in payload.model_fields_set:
         value = getattr(payload, field)
-        if field in {"courier", "tracking_number"}:
+        if field in {"courier", "tracking_number", "shipping_service", "internal_note"}:
             value = clean_text(value) or None
         elif field == "shipping_cost":
             value = round(float(value or 0), 2)
@@ -3261,7 +3279,7 @@ def admin_update_shipping_request(
     shipment.updated_at = datetime.utcnow()
     db.commit()
     db.refresh(shipment)
-    return shipping_request_response(shipment)
+    return shipping_request_response(shipment, include_internal_note=True)
 
 
 @router.patch("/admin/local-orders/{request_id}/shipping")
@@ -3271,8 +3289,11 @@ def admin_update_manufacturing_shipping(
     request: Request,
     db: Session = Depends(get_db),
 ):
-    require_admin(request, db)
+    actor = require_admin(request, db)
     order = get_admin_manufacturing_order(db, request_id)
+    tenant_id = getattr(request.state, "tenant_id", None) or actor.tenant_id
+    if tenant_id is not None and (not order.service_taker or order.service_taker.tenant_id != tenant_id):
+        raise HTTPException(status_code=404, detail="Shipping request not found.")
     previous_tracking = order.tracking_number
     if not order.shipping_requested:
         raise HTTPException(status_code=404, detail="This manufacturing request has no shipping request.")
@@ -3288,10 +3309,14 @@ def admin_update_manufacturing_shipping(
         order.courier = clean_text(payload.courier)
     if "tracking_number" in payload.model_fields_set:
         order.tracking_number = clean_text(payload.tracking_number)
+    if "shipping_service" in payload.model_fields_set:
+        order.shipping_service = clean_text(payload.shipping_service) or None
+    if "internal_note" in payload.model_fields_set:
+        order.shipping_internal_note = clean_text(payload.internal_note) or None
     order.updated_at = datetime.utcnow()
     db.commit()
     db.refresh(order)
-    result = manufacturing_shipping_request_response(order)
+    result = manufacturing_shipping_request_response(order, include_internal_note=True)
     result["tracking_email"] = notify_local_order_tracking(db, order, previous_tracking) if payload.send_tracking_email else {"status": "skipped", "reason": "not_requested"}
     return result
 

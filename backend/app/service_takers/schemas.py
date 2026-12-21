@@ -212,6 +212,8 @@ class ServiceTakerShippingRequestAdminUpdate(BaseModel):
     shipping_cost: float | None = Field(default=None, ge=0)
     courier: str | None = Field(default=None, max_length=160)
     tracking_number: str | None = Field(default=None, max_length=200)
+    shipping_service: str | None = Field(default=None, max_length=100)
+    internal_note: str | None = Field(default=None, max_length=4000)
 
 
 class ServiceTakerShippingRequestAdminCreate(
@@ -227,6 +229,8 @@ class ServiceTakerManufacturingShippingAdminUpdate(BaseModel):
     shipping_cost: float | None = Field(default=None, ge=0)
     courier: str | None = Field(default=None, max_length=160)
     tracking_number: str | None = Field(default=None, max_length=200)
+    shipping_service: str | None = Field(default=None, max_length=100)
+    internal_note: str | None = Field(default=None, max_length=4000)
 
 
 class ServiceTakerManufacturingAdminUpdate(BaseModel):

@@ -195,6 +195,59 @@ class ServiceTakerTests(unittest.TestCase):
                 create(payload, wrong_tenant_request, self.db)
             self.assertEqual(wrong_tenant.exception.status_code, 404)
 
+    def test_shipping_service_and_private_notes(self):
+        client = self.create_service_taker("private-shipping-client")
+        admin = self.request(self.admin_id)
+        portal = self.request(client["user_id"])
+        parcel = admin_create_shipping_request(
+            ServiceTakerShippingRequestAdminCreate(
+                service_taker_id=client["id"], recipient_name="Recipient",
+                shipping_address="42 Example Street", item_description="Parcel",
+                shipping_service="Economy", internal_note="Private parcel note",
+                notes="Shared customer note",
+            ), admin, self.db,
+        )
+        order = admin_create_local_order_request(
+            ServiceTakerManufacturingRequestCreate(
+                service_taker_id=client["id"], product_name="Made to order",
+                quantity=1, shipping_requested=True, shipping_recipient_name="Recipient",
+                shipping_address="42 Example Street",
+            ), admin, self.db,
+        )
+        self.assertEqual(parcel["internal_note"], "Private parcel note")
+        update = admin_update_shipping_request(
+            parcel["id"], ServiceTakerShippingRequestAdminUpdate(shipping_service="Express", internal_note="Updated private parcel note"),
+            admin, self.db,
+        )
+        self.assertEqual(update["shipping_service"], "Express")
+        made = admin_update_manufacturing_shipping(
+            order["id"], ServiceTakerManufacturingShippingAdminUpdate(shipping_service="Economy", internal_note="Private manufacturing note"),
+            admin, self.db,
+        )
+        self.assertEqual(made["internal_note"], "Private manufacturing note")
+        admin_rows = admin_dashboard(admin, self.db)["shipping_requests"]
+        self.assertEqual({row["internal_note"] for row in admin_rows}, {"Updated private parcel note", "Private manufacturing note"})
+        portal_data = portal_dashboard(portal, self.db)
+        self.assertEqual({row["shipping_service"] for row in portal_data["shipping_requests"]}, {"Express", "Economy"})
+        self.assertTrue(all("internal_note" not in row for row in portal_data["shipping_requests"]))
+        self.assertNotIn("Private manufacturing note", str(portal_data))
+        self.assertNotIn("Updated private parcel note", str(portal_data))
+        self.assertIn("Shared customer note", str(portal_data))
+        for fn, row, payload in (
+            (admin_update_shipping_request, parcel, ServiceTakerShippingRequestAdminUpdate(internal_note="Forbidden")),
+            (admin_update_manufacturing_shipping, order, ServiceTakerManufacturingShippingAdminUpdate(internal_note="Forbidden")),
+        ):
+            with self.assertRaises(HTTPException) as denied:
+                fn(row["id"], payload, portal, self.db)
+            self.assertEqual(denied.exception.status_code, 403)
+            wrong_tenant = SimpleNamespace(state=SimpleNamespace(user_id=self.admin_id, tenant_id=999999))
+            with self.assertRaises(HTTPException) as denied:
+                fn(row["id"], payload, wrong_tenant, self.db)
+            self.assertEqual(denied.exception.status_code, 404)
+        admin_update_shipping_request(parcel["id"], ServiceTakerShippingRequestAdminUpdate(internal_note=None), admin, self.db)
+        admin_rows = admin_dashboard(admin, self.db)["shipping_requests"]
+        self.assertIsNone(next(row for row in admin_rows if row.get("request_type") != "manufacturing")["internal_note"])
+
     def test_independent_shipping_request_and_admin_quote(self):
         client = self.create_service_taker("parcel-client")
         created = portal_create_shipping_request(
