@@ -43,12 +43,11 @@
 .local-shipping-board .bulk-actions-bar button { min-height: 30px; padding: 5px 9px; font-size: 11px; }
 .local-shipping-board .bulk-actions-bar strong, .local-shipping-board .bulk-select { font-size: 11px; }
 .local-shipping-table-scroll { width: 100%; max-width: 100%; overflow-x: auto; border-top: 1px solid var(--ls-line); border-radius: 0 0 12px 12px; scrollbar-width: thin; scrollbar-color: #c7d0dc #f6f8fa; }
-.local-shipping-table { width: 100%; min-width: 1350px; border-collapse: collapse; table-layout: fixed; text-align: left; }
+.local-shipping-table { width: 100%; min-width: 1185px; border-collapse: collapse; table-layout: fixed; text-align: left; }
 .local-shipping-table col.ls-select-col { width: 38px; }
-.local-shipping-table col.ls-id-col { width: 166px; }
 .local-shipping-table col.ls-date-col { width: 100px; }
 .local-shipping-table col.ls-client-col { width: 121px; }
-.local-shipping-table col.ls-recipient-col { width: 140px; }
+.local-shipping-table col.ls-recipient-col { width: 155px; }
 .local-shipping-table col.ls-tracking-col { width: 160px; }
 .local-shipping-table col.ls-status-col { width: 107px; }
 .local-shipping-table col.ls-cost-col { width: 112px; }
@@ -65,12 +64,11 @@
 .ls-shipment-row.is-expanded { background: #f3f6fa; }
 .ls-select-cell { text-align: center; }
 .ls-select-cell .bulk-row-check { width: 15px; height: 15px; vertical-align: middle; }
-.ls-id-toggle { display: flex; align-items: center; gap: 3px; border: 0; border-radius: 5px; background: transparent; color: #284969; padding: 3px 0; cursor: pointer; text-align: left; font: inherit; font-weight: 760; font-size: 11.5px; width: 100%; }
-.ls-id-toggle:hover { color: #a47716; }
-.ls-id-toggle span { overflow-wrap: anywhere; min-width: 0; }
-.ls-id-chevron { flex: 0 0 15px; color: #627894; transition: transform .18s; }
-.ls-id-toggle[aria-expanded="true"] .ls-id-chevron { transform: rotate(90deg); color: #a47716; }
-.ls-request-type { display: block; padding-left: 18px; color: var(--ls-muted); font-size: 10px; margin-top: 1px; }
+.ls-recipient-toggle { display: flex; align-items: center; gap: 3px; border: 0; border-radius: 5px; background: transparent; color: #284969; padding: 3px 0; cursor: pointer; text-align: left; font: inherit; font-weight: 760; font-size: 11.5px; width: 100%; }
+.ls-recipient-toggle:hover .ls-recipient-name { color: #946713; }
+.ls-recipient-toggle span { overflow-wrap: anywhere; min-width: 0; }
+.ls-recipient-chevron { flex: 0 0 15px; color: #627894; transition: transform .18s; }
+.ls-recipient-toggle[aria-expanded="true"] .ls-recipient-chevron { transform: rotate(90deg); color: #a47716; }
 .ls-date { color: #506075; font-variant-numeric: tabular-nums; font-size: 11px !important; white-space: nowrap; }
 .ls-client-name, .ls-recipient-name { display: block; font-size: 12px; font-weight: 650; color: var(--ls-ink); overflow-wrap: anywhere; }
 .ls-item { display: flex; gap: 8px; align-items: center; min-width: 0; }
@@ -129,7 +127,7 @@
   .local-shipping-filters { width: 100%; }
   .local-shipping-filters select { width: 116px; }
   .local-shipping-board > .bulk-actions { margin: 0 12px 10px; }
-  .local-shipping-table { min-width: 1350px; }
+  .local-shipping-table { min-width: 1185px; }
   .local-shipping-expanded { grid-template-columns: 1fr; width: min(100%, calc(100vw - 44px)); padding: 14px; gap: 16px; }
   .local-shipping-admin-form { border-left: 0; border-top: 1px solid var(--ls-line); padding: 13px 0 0; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .local-shipping-admin-form label:last-of-type { grid-column: 1/-1; }

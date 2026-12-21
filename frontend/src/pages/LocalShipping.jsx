@@ -174,14 +174,13 @@ export default function LocalShipping() {
           <div className="local-shipping-table-scroll" role="region" aria-label="Shipment table" tabIndex={0}>
             <table className="local-shipping-table">
               <colgroup>
-                <col className="ls-select-col" /><col className="ls-id-col" /><col className="ls-date-col" />
+                <col className="ls-select-col" /><col className="ls-date-col" />
                 <col className="ls-client-col" /><col className="ls-recipient-col" /><col className="ls-item-col" />
                 <col className="ls-tracking-col" /><col className="ls-service-col" /><col className="ls-status-col" /><col className="ls-cost-col" /><col className="ls-note-col" />
               </colgroup>
               <thead>
                 <tr>
                   <th scope="col"><span className="ls-sr-only">Select</span></th>
-                  <th scope="col">Ship ID</th>
                   <th scope="col">Date <span aria-hidden="true" className="ls-sort-arrow">↓</span></th>
                   <th scope="col">Service taker</th>
                   <th scope="col">Recipient</th>
@@ -205,16 +204,14 @@ export default function LocalShipping() {
                           <input className="bulk-row-check" type="checkbox" aria-label={`Select ${request.request_no}`} disabled={busyId !== null}
                             checked={selected} onChange={(event) => setSelectedRequests((current) => event.target.checked ? [...current, key] : current.filter((value) => value !== key))} />
                         </td>
-                        <td>
-                          <button type="button" className="ls-id-toggle" aria-expanded={expanded} aria-controls={`shipment-details-${key}`} onClick={() => toggleRequest(key)} title={expanded ? "Close shipping details" : "Manage shipping details"}>
-                            <svg className="ls-id-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
-                            <span>{request.request_no}</span>
-                          </button>
-                          <span className="ls-request-type">{request.request_type === "manufacturing" ? "Local order" : "Parcel"}</span>
-                        </td>
                         <td className="ls-date" title={dateTime(request.created_at)}>{shortDate(request.created_at)}</td>
                         <td><span className="ls-client-name" title={request.company_name || ""}>{request.company_name || "Client"}</span></td>
-                        <td><span className="ls-recipient-name" title={request.recipient_name || ""}>{request.recipient_name || "—"}</span></td>
+                        <td>
+                          <button type="button" className="ls-recipient-toggle" aria-expanded={expanded} aria-controls={`shipment-details-${key}`} onClick={() => toggleRequest(key)} aria-label={`${expanded ? "Close" : "Open"} shipping details for ${request.recipient_name || request.request_no}`}>
+                            <svg className="ls-recipient-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
+                            <span className="ls-recipient-name">{request.recipient_name || "—"}</span>
+                          </button>
+                        </td>
                         <td>
                           <div className="ls-item">
                             <ParcelThumbnail key={request.thumbnail || "parcel"} imageUrl={request.thumbnail} name={request.item_description} />
@@ -236,11 +233,11 @@ export default function LocalShipping() {
                         <td><span className={request.internal_note ? "ls-note-text" : "ls-muted"} title={request.internal_note || ""}>{request.internal_note || "—"}</span></td>
                       </tr>
                       <tr className="ls-detail-row" id={`shipment-details-${key}`} hidden={!expanded}>
-                        <td colSpan={11}>
+                        <td colSpan={10}>
                           {expanded && (
                 <div className="local-shipping-expanded">
                 <div className="local-shipping-details">
-                  <div className="is-wide"><span>Request information</span><strong>{request.request_type === "manufacturing" ? `Manufacturing order · ${request.manufacturing_status || "In progress"}` : "Parcel request"}<br />Submitted {dateTime(request.created_at)}</strong></div>
+                  <div className="is-wide"><span>Request information</span><strong>{request.request_no}<br />{request.request_type === "manufacturing" ? `Manufacturing order · ${request.manufacturing_status || "In progress"}` : "Parcel request"}<br />Submitted {dateTime(request.created_at)}</strong></div>
                   <div><span>Recipient</span><strong>{request.recipient_name}</strong></div>
                   <div><span>Parcel details</span><strong>{request.item_description} · Quantity {request.quantity}</strong></div>
                   <div className="is-wide"><span>Shipping address</span><strong>{request.shipping_address}</strong></div>
