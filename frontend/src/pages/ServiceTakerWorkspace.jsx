@@ -2,6 +2,7 @@ import ServiceAccountSettings from "../components/ServiceAccountSettings";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import api, { getStaticUrl } from "../api/api";
 import ManufacturingServicePortal from "./ManufacturingServicePortal";
+import PaymentProduct from "../components/PaymentProduct";
 import "./ServiceTakerWorkspace.css";
 import "./LocalOrders.css";
 
@@ -3831,8 +3832,10 @@ const tabs = [
                             <strong style={{ fontSize: 13, color: "#0f172a", display: "block" }}>{formatDateTime(payment.paid_at || payment.created_at)}</strong>
                           </td>
                           <td style={{ padding: "14px 18px" }}>
-                            <span className={`service-account-payment-symbol ${payment.status === "Pending confirmation" ? "is-review" : payment.status === "Rejected" ? "is-rejected" : ""}`} aria-label={payment.status === "Pending confirmation" ? "Payment awaiting review" : payment.status === "Rejected" ? "Payment needs attention" : "Payment made by customer"} title={payment.status === "Pending confirmation" ? "Payment awaiting review" : payment.status === "Rejected" ? "Payment needs attention" : "Payment made by customer"}>{payment.status === "Pending confirmation" ? "…" : payment.status === "Rejected" ? "!" : "↑"}</span>
-                            <strong style={{ fontSize: 13.5, color: "#0f172a", display: "inline-block", verticalAlign: "middle" }}>Payment made</strong>
+                            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                              <span className={`service-account-payment-symbol ${payment.status === "Pending confirmation" ? "is-review" : payment.status === "Rejected" ? "is-rejected" : ""}`} aria-label={payment.status === "Pending confirmation" ? "Payment awaiting review" : payment.status === "Rejected" ? "Payment needs attention" : "Payment made by customer"} title={payment.status === "Pending confirmation" ? "Payment awaiting review" : payment.status === "Rejected" ? "Payment needs attention" : "Payment made by customer"}>{payment.status === "Pending confirmation" ? "…" : payment.status === "Rejected" ? "!" : "↑"}</span>
+                              <PaymentProduct order={order} description={`Payment made · Linked order ${order.request_no}`} />
+                            </div>
                             {payment.note && (
                               <span style={{ fontSize: 12, color: "#64748b", display: "block", marginTop: 2 }}>{payment.note}</span>
                             )}

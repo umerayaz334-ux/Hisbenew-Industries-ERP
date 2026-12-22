@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import api, { getStaticUrl } from "../api/api";
 import "./ManufacturingServicePortal.css";
 import ServiceAccountSettings from "../components/ServiceAccountSettings";
+import PaymentProduct from "../components/PaymentProduct";
 
 const activeStatuses = new Set(["Quote requested", "Quoted", "Deposit pending", "Confirmed", "In production", "Quality check", "Ready"]);
 const steps = ["Quote requested", "Quoted", "Confirmed", "In production", "Quality check", "Ready", "Completed"];
@@ -114,14 +115,22 @@ export default function ManufacturingServicePortal({ section, data, load, error,
       .filter((activity) => activity.amount > 0),
     ...(Array.isArray(data?.shipping_requests) ? data.shipping_requests : [])
       .filter((shipment) => shipment.status !== "Cancelled" && Number(shipment.shipping_cost || 0) > 0)
-      .map((shipment) => ({
-        id: `parcel-shipping-charge-${shipment.id}`,
-        order: { request_no: shipment.request_no, currency: shipment.currency || currency },
-        activityType: "charge",
-        label: "Parcel shipping",
-        amount: Number(shipment.shipping_cost),
-        activityDate: shipment.updated_at || shipment.created_at,
-      })),
+      .map((shipment) => {
+        const linkedOrder = shipment.request_type === "manufacturing" ? orders.find((order) => order.id === shipment.id) : null;
+        return {
+          id: `parcel-shipping-charge-${shipment.request_type || "parcel"}-${shipment.id}`,
+          order: {
+            ...linkedOrder,
+            request_no: shipment.request_no,
+            currency: shipment.currency || currency,
+            product_name: shipment.item_description || linkedOrder?.product_name,
+          },
+          activityType: "charge",
+          label: "Parcel shipping",
+          amount: Number(shipment.shipping_cost),
+          activityDate: shipment.updated_at || shipment.created_at,
+        };
+      }),
   ].sort((left, right) => {
     const timeDifference = new Date(right.activityDate || 0).getTime() - new Date(left.activityDate || 0).getTime();
     if (timeDifference) return timeDifference;
@@ -358,7 +367,7 @@ export default function ManufacturingServicePortal({ section, data, load, error,
               return <article className="msp-payment-card is-charge" key={activity.id}>
                 <span className="msp-payment-symbol is-charge" aria-label={`${activity.label} added to balance`} title={`${activity.label} added to balance`}><MspIcon name="charge" /></span>
                 <small className="msp-payment-date">{formatDate(activity.activityDate)}</small>
-                <div className="msp-payment-info"><div className="msp-payment-inline"><div className="msp-payment-title"><strong>{activity.label}</strong><span>{order.request_no}</span></div></div></div>
+                <div className="msp-payment-info"><PaymentProduct order={order} description={`${activity.label} · ${order.request_no}`} onPreview={setImagePreview} /></div>
                 <div className="msp-payment-trailing"><strong className="msp-payment-amount">{formatMoney(activity.amount, order.currency || currency)}</strong></div>
               </article>;
             }
@@ -370,7 +379,7 @@ export default function ManufacturingServicePortal({ section, data, load, error,
                 <small className="msp-payment-date">{formatDate(payment.paid_at || payment.created_at)}</small>
                 <div className="msp-payment-info">
                   <div className="msp-payment-inline">
-                    <div className="msp-payment-title"><strong>Payment made</strong><span>{payment.order.request_no}</span></div>
+                    <PaymentProduct order={payment.order} description={`Payment made · Linked order ${payment.order.request_no}`} onPreview={setImagePreview} />
                     {payment.status === "Pending confirmation" && <span className="msp-payment-status is-review">In review</span>}
                     {payment.status === "Rejected" && <span className="msp-payment-status is-rejected">Needs attention</span>}
                   </div>

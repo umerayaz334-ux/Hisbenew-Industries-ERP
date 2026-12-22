@@ -649,3 +649,24 @@
   .manufacturing-service-portal .msp-dashboard-shipment > .msp-dashboard-metric-icon { grid-column: 1; grid-row: 1 / 3; width: 36px; height: 36px; }
   .manufacturing-service-portal .msp-dashboard-shipment > .msp-status { grid-column: 2; justify-self: start; }
 }
+
+/* Keep payment amounts and status readable while showing the associated item. */
+.manufacturing-service-portal .msp-payments-view .msp-payment-info .payment-product { flex: 1 1 0; }
+.manufacturing-service-portal .msp-payments-view .msp-payment-inline { flex-wrap: wrap; align-items: center; white-space: normal; gap: 5px 8px; }
+.manufacturing-service-portal .msp-payments-view .msp-payment-inline .payment-product { min-width: min(160px, 100%); }
+.manufacturing-service-portal .msp-payments-view .msp-payment-info .payment-product-name { white-space: normal; overflow-wrap: anywhere; }
+.manufacturing-service-portal .msp-payments-view .msp-payment-info .payment-product-meta { white-space: normal; overflow-wrap: anywhere; font-size: 11px; }
+@media (max-width: 760px) {
+  .manufacturing-service-portal .msp-payments-view .msp-payment-card {
+    display: grid;
+    grid-template-columns: 30px minmax(0, 1fr) auto;
+    grid-template-areas: "symbol info trailing" ". date trailing";
+    align-items: start; gap: 4px 8px; padding: 12px 9px;
+  }
+  .manufacturing-service-portal .msp-payments-view .msp-payment-symbol { grid-area: symbol; }
+  .manufacturing-service-portal .msp-payments-view .msp-payment-info { grid-area: info; }
+  .manufacturing-service-portal .msp-payments-view .msp-payment-date { grid-area: date; max-width: none; font-size: 11px; }
+  .manufacturing-service-portal .msp-payments-view .msp-payment-trailing { grid-area: trailing; flex-direction: column; align-items: flex-end; align-self: center; gap: 4px; }
+  .manufacturing-service-portal .msp-payments-view .msp-payment-inline .payment-product { min-width: 0; flex-basis: 100%; }
+  .manufacturing-service-portal .msp-payments-view .msp-payment-inline .msp-payment-status { font-size: 10px; }
+}

@@ -1,0 +1,14 @@
+.payment-product { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.payment-product-thumb { flex: 0 0 44px; width: 44px; height: 44px; display: grid; place-items: center; overflow: hidden; border: 1px solid #dce4ec; border-radius: 8px; background: #f3f6f9; color: #8c9aaf; padding: 0; }
+.payment-product-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.payment-product-thumb svg { width: 22px; height: 22px; }
+.payment-product-thumb.is-previewable { cursor: zoom-in; }
+.payment-product-thumb.is-previewable:hover { border-color: #5267b4; }
+.payment-product-copy { display: grid; gap: 3px; min-width: 0; text-align: left; }
+.payment-product .payment-product-name { color: #233149; font-size: 13px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.payment-product .payment-product-meta { color: #69768b; font-size: 11px; line-height: 1.35; overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .payment-product { gap: 7px; }
+  .payment-product-thumb { flex-basis: 36px; width: 36px; height: 36px; border-radius: 7px; }
+  .payment-product .payment-product-name { font-size: 12px; }
+}
