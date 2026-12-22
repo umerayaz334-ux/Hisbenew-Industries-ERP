@@ -813,6 +813,8 @@ def manufacturing_order_response(order: ServiceTakerManufacturingOrder) -> dict:
         "other_cost": float(order.other_cost or 0),
         "other_cost_label": order.other_cost_label,
         "quoted_total": quote_total,
+        "quote_costs_updated_at": order.quote_costs_updated_at,
+        "shipping_costs_updated_at": order.shipping_costs_updated_at,
         "courier": order.courier,
         "tracking_number": order.tracking_number,
         "shipping_requested": bool(order.shipping_requested),
@@ -857,6 +859,7 @@ def shipping_request_response(shipment: ServiceTakerShippingRequest, *, include_
         "status": shipment.status,
         "shipping_weight_kg": float(shipment.shipping_weight_kg) if shipment.shipping_weight_kg is not None else None,
         "shipping_cost": float(shipment.shipping_cost or 0),
+        "charges_added_at": shipment.charges_added_at,
         "courier": shipment.courier,
         "tracking_number": shipment.tracking_number,
         "shipping_service": shipment.shipping_service,
@@ -883,6 +886,7 @@ def manufacturing_shipping_request_response(order: ServiceTakerManufacturingOrde
         "manufacturing_status": order.status,
         "shipping_weight_kg": float(order.shipping_weight_kg) if order.shipping_weight_kg is not None else None,
         "shipping_cost": float(order.shipping_cost or 0),
+        "charges_added_at": order.shipping_costs_updated_at,
         "courier": order.courier,
         "tracking_number": order.tracking_number,
         "shipping_service": order.shipping_service,
@@ -1575,6 +1579,12 @@ def admin_update_manufacturing_request(
     fields = payload.model_fields_set
     original_status = order.status
     previous_tracking = order.tracking_number
+    quote_costs_before = (
+        int(order.quantity or 0),
+        round(float(order.quoted_unit_price or 0), 2),
+        round(float(order.other_cost or 0), 2),
+    )
+    previous_shipping_cost = round(float(order.shipping_cost or 0), 2)
     price_changed = False
     quantity_changed = "quantity" in fields and payload.quantity != order.quantity
     previous_quantity = order.quantity
@@ -1596,6 +1606,13 @@ def admin_update_manufacturing_request(
         price_changed = True
     if price_changed:
         refresh_manufacturing_totals(order)
+        quote_costs_after = (
+            int(order.quantity or 0),
+            round(float(order.quoted_unit_price or 0), 2),
+            round(float(order.other_cost or 0), 2),
+        )
+        if quote_costs_after != quote_costs_before:
+            order.quote_costs_updated_at = datetime.utcnow()
     if "estimated_ready_at" in fields:
         order.estimated_ready_at = payload.estimated_ready_at
     details_changed = False
@@ -1634,6 +1651,8 @@ def admin_update_manufacturing_request(
         details_changed = True
     if "shipping_cost" in fields:
         order.shipping_cost = round(float(payload.shipping_cost or 0), 2)
+        if round(float(order.shipping_cost or 0), 2) != previous_shipping_cost:
+            order.shipping_costs_updated_at = datetime.utcnow() if order.shipping_cost > 0 else None
         details_changed = True
     if payload.status:
         order.status = payload.status
@@ -3227,6 +3246,7 @@ def create_shipping_request_for_client(
         shipment.status = admin_details.status or "Submitted"
         shipment.shipping_weight_kg = admin_details.shipping_weight_kg
         shipment.shipping_cost = round(float(admin_details.shipping_cost or 0), 2)
+        shipment.charges_added_at = datetime.utcnow() if shipment.shipping_cost > 0 else None
         shipment.courier = clean_text(admin_details.courier)
         shipment.tracking_number = clean_text(admin_details.tracking_number)
         shipment.shipping_service = clean_text(admin_details.shipping_service) or None
@@ -3276,6 +3296,7 @@ def admin_update_shipping_request(
     shipment = query.one_or_none()
     if not shipment:
         raise HTTPException(status_code=404, detail="Shipping request not found.")
+    previous_shipping_cost = round(float(shipment.shipping_cost or 0), 2)
     for field in payload.model_fields_set:
         value = getattr(payload, field)
         if field in {"courier", "tracking_number", "shipping_service", "internal_note"}:
@@ -3283,6 +3304,8 @@ def admin_update_shipping_request(
         elif field == "shipping_cost":
             value = round(float(value or 0), 2)
         setattr(shipment, field, value)
+    if "shipping_cost" in payload.model_fields_set and round(float(shipment.shipping_cost or 0), 2) != previous_shipping_cost:
+        shipment.charges_added_at = datetime.utcnow() if shipment.shipping_cost > 0 else None
     shipment.updated_at = datetime.utcnow()
     db.commit()
     db.refresh(shipment)
@@ -3302,6 +3325,7 @@ def admin_update_manufacturing_shipping(
     if tenant_id is not None and (not order.service_taker or order.service_taker.tenant_id != tenant_id):
         raise HTTPException(status_code=404, detail="Shipping request not found.")
     previous_tracking = order.tracking_number
+    previous_shipping_cost = round(float(order.shipping_cost or 0), 2)
     if not order.shipping_requested:
         raise HTTPException(status_code=404, detail="This manufacturing request has no shipping request.")
     if order.status in {"Cancelled", "Rejected"} and payload.status not in {None, "Cancelled"}:
@@ -3312,6 +3336,8 @@ def admin_update_manufacturing_shipping(
         order.shipping_weight_kg = payload.shipping_weight_kg
     if "shipping_cost" in payload.model_fields_set:
         order.shipping_cost = round(float(payload.shipping_cost or 0), 2)
+        if round(float(order.shipping_cost or 0), 2) != previous_shipping_cost:
+            order.shipping_costs_updated_at = datetime.utcnow() if order.shipping_cost > 0 else None
     if "courier" in payload.model_fields_set:
         order.courier = clean_text(payload.courier)
     if "tracking_number" in payload.model_fields_set:
