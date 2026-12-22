@@ -12,3 +12,19 @@
   .payment-product-thumb { flex-basis: 36px; width: 36px; height: 36px; border-radius: 7px; }
   .payment-product .payment-product-name { font-size: 12px; }
 }
+
+
+/* Keep the product, destination badge and order metadata inside narrow ledger cells. */
+.payment-product,
+.payment-product-copy,
+.payment-product-copy > div {
+  max-width: 100%;
+}
+.payment-product-copy > div:first-child {
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+.payment-product .payment-product-country {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
