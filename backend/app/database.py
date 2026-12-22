@@ -1318,6 +1318,7 @@ def migrate_database():
             connection.execute(text("ALTER TABLE service_taker_orders ADD COLUMN IF NOT EXISTS package_width_cm FLOAT"))
             connection.execute(text("ALTER TABLE service_taker_orders ADD COLUMN IF NOT EXISTS package_height_cm FLOAT"))
             connection.execute(text("ALTER TABLE service_taker_orders ADD COLUMN IF NOT EXISTS preferred_courier VARCHAR"))
+            connection.execute(text("ALTER TABLE service_taker_orders ADD COLUMN IF NOT EXISTS charges_added_at TIMESTAMP"))
             connection.execute(text("CREATE INDEX IF NOT EXISTS ix_service_taker_orders_manufacturing_order_id ON service_taker_orders(manufacturing_order_id)"))
             connection.execute(text("ALTER TABLE service_taker_manufacturing_payments ADD COLUMN IF NOT EXISTS status VARCHAR DEFAULT 'Confirmed'"))
             connection.execute(text("ALTER TABLE service_taker_manufacturing_payments ADD COLUMN IF NOT EXISTS confirmed_at TIMESTAMP"))
@@ -2342,6 +2343,7 @@ def migrate_database():
                 "package_width_cm": "FLOAT",
                 "package_height_cm": "FLOAT",
                 "preferred_courier": "VARCHAR",
+                "charges_added_at": "DATETIME",
             }
             for column_name, column_def in service_order_shipping_columns.items():
                 if column_name not in service_order_columns:
