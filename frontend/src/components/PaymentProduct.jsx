@@ -21,12 +21,22 @@ export default function PaymentProduct({ order, description, onPreview }) {
   const name = order?.product_name || order?.item_description || itemNames.join(", ") || "Product not specified";
   const image = order?.image_url || order?.product_image_url || order?.items?.[0]?.image_url || order?.items?.[0]?.product_image_url;
   const address = order?.shipping_address || order?.recipient_address || order?.address;
-  const addressCountry = typeof address === "string"
-    ? address.split(",").map((part) => part.trim()).filter(Boolean).at(-1)
-    : address?.country || address?.country_name || "";
-  const country = String(
-    order?.country || order?.destination_country || order?.shipping_country || order?.recipient_country || addressCountry || ""
+  const addressText = typeof address === "string"
+    ? address
+    : [address?.street, address?.line1, address?.line2, address?.city, address?.state, address?.postal_code, address?.country_name || address?.country]
+        .filter(Boolean).join(" ");
+  const addressCountry = typeof address === "object" && address
+    ? address.country_name || address.country || ""
+    : "";
+  const destinationValue = String(
+    order?.destination_country || order?.shipping_country || order?.recipient_country || order?.country || addressCountry || ""
   ).trim();
+  // Some legacy records put the complete delivery address in a country field.
+  // Keep a genuine country name as-is; otherwise show only the final three address words.
+  const looksLikeAddress = /delivery address/i.test(destinationValue) || destinationValue.split(/\s+/).length > 3 || /\d/.test(destinationValue);
+  const country = destinationValue && !looksLikeAddress
+    ? destinationValue
+    : addressText.split(/\s+/).filter(Boolean).slice(-3).join(" ");
 
   return <div className="payment-product">
     <ProductThumbnail key={image || "no-image"} image={image} name={name} onPreview={onPreview} />
