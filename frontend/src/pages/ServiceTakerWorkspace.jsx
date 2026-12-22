@@ -523,6 +523,7 @@ export default function ServiceTakerWorkspace({
     isAdmin ? "clients" : initialTab
   );
   const [billingActivityFilter, setBillingActivityFilter] = useState("all");
+  const [billingDateMode, setBillingDateMode] = useState("added");
   const [clientFilter, setClientFilter] = useState("all");
   const [search, setSearch] = useState("");
   const [modal, setModal] = useState("");
@@ -750,14 +751,18 @@ const visibleProducts = useMemo(
       order,
       payment,
       date: payment.paid_at || payment.created_at,
+      orderDate: payment.paid_at || payment.created_at,
       amount: Number(payment.amount || 0),
     })),
     ...fulfillmentChargeOrders.map((order) => ({
       id: `charge-${order.id}`,
       type: "charge",
       order,
-      date: order.charges_added_at || order.updated_at || order.created_at,
-      legacyChargeDate: !order.charges_added_at,
+      date: billingDateMode === "order"
+        ? order.requested_at || order.request_date || order.created_at
+        : order.charges_added_at || order.updated_at || order.created_at,
+      orderDate: order.requested_at || order.request_date || order.created_at,
+      legacyChargeDate: billingDateMode === "added" && !order.charges_added_at,
       amount: Number(order.total_cost || 0),
     })),
   ]
@@ -3798,9 +3803,35 @@ const tabs = [
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, padding: "16px 20px", borderBottom: "1px solid #e2e8f0" }}>
                 <div>
                   <h3 style={{ margin: 0, fontSize: 16, fontWeight: 750, color: "#0f172a" }}>Account Activity Ledger</h3>
-                  <p style={{ margin: "4px 0 0", color: "#64748b", fontSize: 12 }}>Payments and shipping charges in the order they were recorded, newest first.</p>
+                  <p style={{ margin: "4px 0 0", color: "#64748b", fontSize: 12 }}>{billingDateMode === "added" ? "Sorted by when charges were added and payments were recorded." : "Sorted by the original order/request date; payment entries retain their payment date."}</p>
                 </div>
                 <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  <div role="group" aria-label="Ledger date arrangement" style={{ display: "inline-flex", alignItems: "center", gap: 3, padding: 3, border: "1px solid #cbd5e1", borderRadius: 8, background: "#f8fafc" }}>
+                    {[
+                      { value: "added", label: "Date added" },
+                      { value: "order", label: "Order date" },
+                    ].map((option) => (
+                      <button
+                        key={option.value}
+                        type="button"
+                        onClick={() => setBillingDateMode(option.value)}
+                        aria-pressed={billingDateMode === option.value}
+                        style={{
+                          border: billingDateMode === option.value ? "1px solid #0f766e" : "1px solid transparent",
+                          borderRadius: 6,
+                          padding: "7px 10px",
+                          background: billingDateMode === option.value ? "#0f766e" : "transparent",
+                          color: billingDateMode === option.value ? "#ffffff" : "#475569",
+                          fontSize: 11,
+                          fontWeight: 750,
+                          cursor: "pointer",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        {option.label}
+                      </button>
+                    ))}
+                  </div>
                   {[
                     { value: "all", label: "All activity" },
                     { value: "charge", label: "Charges added" },
@@ -3840,7 +3871,7 @@ const tabs = [
                   <table className="service-billing-ledger-table" style={{ width: "100%", minWidth: 850, borderCollapse: "collapse", textAlign: "left", fontSize: 13 }}>
                     <thead>
                       <tr style={{ background: "#f8fafc", borderBottom: "1px solid #e2e8f0" }}>
-                        <th style={{ padding: "12px 16px", color: "#475569", fontSize: 10.5, textTransform: "uppercase", letterSpacing: "0.04em", whiteSpace: "nowrap" }}>Date & Time recorded</th>
+                        <th style={{ padding: "12px 16px", color: "#475569", fontSize: 10.5, textTransform: "uppercase", letterSpacing: "0.04em", whiteSpace: "nowrap" }}>{billingDateMode === "added" ? "Date added" : "Order date"}</th>
                         <th style={{ padding: "12px 16px", color: "#475569", fontSize: 10.5, textTransform: "uppercase", letterSpacing: "0.04em" }}>Activity / Order</th>
                         <th style={{ padding: "12px 16px", color: "#475569", fontSize: 10.5, textTransform: "uppercase", letterSpacing: "0.04em", textAlign: "right" }}>Debit · Charges</th>
                         <th style={{ padding: "12px 16px", color: "#475569", fontSize: 10.5, textTransform: "uppercase", letterSpacing: "0.04em", textAlign: "right" }}>Credit · Payments</th>
