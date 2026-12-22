@@ -3,6 +3,7 @@ import api, { getStaticUrl } from "../api/api";
 import "./ManufacturingServicePortal.css";
 import ServiceAccountSettings from "../components/ServiceAccountSettings";
 import PaymentProduct from "../components/PaymentProduct";
+import { buildServicePaymentLedger } from "../utils/servicePaymentLedger";
 
 const activeStatuses = new Set(["Quote requested", "Quoted", "Deposit pending", "Confirmed", "In production", "Quality check", "Ready"]);
 const steps = ["Quote requested", "Quoted", "Confirmed", "In production", "Quality check", "Ready", "Completed"];
@@ -33,8 +34,8 @@ function MspIcon({ name }) {
   if (name === "plus") return <svg {...common}><path d="M12 5v14M5 12h14" /></svg>;
   if (name === "receipt") return <svg {...common}><path d="M6 3.8h12v16l-2.2-1.4-1.9 1.4-1.9-1.4-2 1.4-2-1.4L6 20zM9 8h6M9 12h6M9 16h3" /></svg>;
   if (name === "pending") return <svg {...common}><circle cx="12" cy="12" r="8.5" /><path d="M12 7v5l3 2" /></svg>;
-  if (name === "charge") return <svg {...common}><path d="M12 19V5m-5 5 5-5 5 5" /></svg>;
-  if (name === "payment") return <svg {...common}><path d="M12 5v14m-5-5 5 5 5-5" /></svg>;
+if (name === "charge") return <svg {...common}><path d="M5 19 19 5M9 5h10v10" /></svg>;
+if (name === "payment") return <svg {...common}><path d="M19 5 5 19M5 9v10h10" /></svg>;
   if (name === "shipping") return <svg {...common}><path d="m8 16 8-8M8 8h8v8" /></svg>;
   if (name === "products") return <svg {...common}><path d="m12 3 8.5 4.5v9L12 21l-8.5-4.5v-9zM3.5 7.5 12 12l8.5-4.5M12 12v9M8 5l8.5 4.5" /></svg>;
   return <svg {...common}><path d="m9 5 7 7-7 7" /></svg>;
@@ -90,52 +91,11 @@ export default function ManufacturingServicePortal({ section, data, load, error,
   const totalDue = Number(data?.stats?.account_balance_due ?? orders.reduce((total, order) => total + amountDue(order), 0));
   const advanceCredit = Number(data?.stats?.advance_credit || 0);
   const netAccountBalance = totalDue - advanceCredit;
-  const billingActivity = useMemo(() => [
-    ...payments.map((payment) => ({ ...payment, activityType: "payment", activityDate: payment.paid_at || payment.created_at })),
-    ...orders
-      .filter((order) => !["Cancelled", "Rejected"].includes(order.status))
-      .flatMap((order) => [
-        {
-          id: `charge-${order.id}`,
-          order,
-          activityType: "charge",
-          label: "Order charge",
-          amount: Number(order.quoted_total || (Number(order.quoted_unit_price || 0) * Number(order.quantity || 0) + Number(order.other_cost || 0))),
-          activityDate: order.quoted_at || order.updated_at || order.created_at,
-        },
-        ...(Number(order.shipping_cost || 0) > 0 ? [{
-          id: `shipping-charge-${order.id}`,
-          order,
-          activityType: "charge",
-          label: "Shipping charge",
-          amount: Number(order.shipping_cost),
-          activityDate: order.updated_at || order.created_at,
-        }] : []),
-      ])
-      .filter((activity) => activity.amount > 0),
-    ...(Array.isArray(data?.shipping_requests) ? data.shipping_requests : [])
-      .filter((shipment) => shipment.status !== "Cancelled" && Number(shipment.shipping_cost || 0) > 0)
-      .map((shipment) => {
-        const linkedOrder = shipment.request_type === "manufacturing" ? orders.find((order) => order.id === shipment.id) : null;
-        return {
-          id: `parcel-shipping-charge-${shipment.request_type || "parcel"}-${shipment.id}`,
-          order: {
-            ...linkedOrder,
-            request_no: shipment.request_no,
-            currency: shipment.currency || currency,
-            product_name: shipment.item_description || linkedOrder?.product_name,
-          },
-          activityType: "charge",
-          label: "Parcel shipping",
-          amount: Number(shipment.shipping_cost),
-          activityDate: shipment.updated_at || shipment.created_at,
-        };
-      }),
-  ].sort((left, right) => {
-    const timeDifference = new Date(right.activityDate || 0).getTime() - new Date(left.activityDate || 0).getTime();
-    if (timeDifference) return timeDifference;
-    return String(right.id || "").localeCompare(String(left.id || ""), undefined, { numeric: true });
-  }), [data?.shipping_requests, orders, payments, currency]);
+  const billingActivity = useMemo(() => buildServicePaymentLedger({
+    orders, payments, shippingRequests, fulfillmentOrders: data?.orders, products, currency,
+  }), [orders, payments, shippingRequests, data?.orders, products, currency]);
+  const ledgerBalance = billingActivity[0]?.balance || 0;
+  const ledgerBalanceMismatch = Math.abs(ledgerBalance - netAccountBalance) > 0.011;
   const activeTab = section === "billing" ? "payments" : section === "manufacturing" ? "orders" : section === "shipping" ? "shipping" : section === "account" ? "account" : "dashboard";
   const title = activeTab === "payments" ? "Payments" : activeTab === "orders" ? "Manufacturing orders" : activeTab === "shipping" ? "Shipping" : activeTab === "account" ? "Account" : "Manufacturing";
   const firstName = String(authenticatedUser?.name || authenticatedUser?.username || "there").trim().split(/\s+/)[0];
@@ -361,36 +321,33 @@ export default function ManufacturingServicePortal({ section, data, load, error,
             <div className={netAccountBalance < 0 ? "is-credit" : netAccountBalance > 0 ? "is-due" : ""}><span>{netAccountBalance < 0 ? "Advance credit" : "Balance due"}</span><strong>{formatMoney(Math.abs(netAccountBalance), currency)}</strong></div>
           </div>
           <div className="msp-section-heading msp-payment-heading"><h2>Payment activity</h2></div>
-          {billingActivity.length ? <div className="msp-payment-list">{billingActivity.map((activity) => {
-            const { order } = activity;
-            if (activity.activityType === "charge") {
-              return <article className="msp-payment-card is-charge" key={activity.id}>
-                <span className="msp-payment-symbol is-charge" aria-label={`${activity.label} added to balance`} title={`${activity.label} added to balance`}><MspIcon name="charge" /></span>
-                <small className="msp-payment-date">{formatDate(activity.activityDate)}</small>
-                <div className="msp-payment-info"><PaymentProduct order={order} description={`${activity.label} · ${order.request_no}`} onPreview={setImagePreview} /></div>
-                <div className="msp-payment-trailing"><strong className="msp-payment-amount">{formatMoney(activity.amount, order.currency || currency)}</strong></div>
-              </article>;
-            }
-            const payment = activity;
-            const statusClass = payment.status === "Pending confirmation" ? "is-review" : payment.status === "Rejected" ? "is-rejected" : "is-approved";
-            return (
-              <article className="msp-payment-card" key={payment.id}>
-                <span className={`msp-payment-symbol ${statusClass} ${payment.status === "Confirmed" ? "is-outgoing" : ""}`} aria-label={payment.status === "Pending confirmation" ? "Payment awaiting review" : payment.status === "Rejected" ? "Payment needs attention" : "Payment made by customer"} title={payment.status === "Confirmed" ? "Payment made by customer" : payment.status === "Pending confirmation" ? "Payment awaiting review" : "Payment needs attention"}>{payment.status === "Pending confirmation" ? <MspIcon name="pending" /> : payment.status === "Rejected" ? "!" : <MspIcon name="payment" />}</span>
-                <small className="msp-payment-date">{formatDate(payment.paid_at || payment.created_at)}</small>
-                <div className="msp-payment-info">
-                  <div className="msp-payment-inline">
-                    <PaymentProduct order={payment.order} description={`Payment made · Linked order ${payment.order.request_no}`} onPreview={setImagePreview} />
-                    {payment.status === "Pending confirmation" && <span className="msp-payment-status is-review">In review</span>}
-                    {payment.status === "Rejected" && <span className="msp-payment-status is-rejected">Needs attention</span>}
-                  </div>
-                </div>
-                <div className="msp-payment-trailing">
-                  <strong className="msp-payment-amount">{formatMoney(payment.amount, payment.order.currency || currency)}</strong>
-                  {payment.proof_url && <a href={getStaticUrl(payment.proof_url)} rel="noreferrer" target="_blank">Receipt ↗</a>}
-                </div>
-              </article>
-            );
-          })}</div> : <div className="msp-empty"><span>✓</span><h3>No payments yet</h3></div>}
+          {billingActivity.length ? <>
+            {ledgerBalanceMismatch && <p className="msp-ledger-warning" role="status">The visible ledger does not match the reported account balance. Please contact the company to reconcile it.</p>}
+            <div className="msp-ledger-scroll" role="region" aria-label="Payment ledger" tabIndex={0}>
+              <table className="msp-ledger-table">
+                <colgroup><col className="msp-ledger-date-col" /><col /><col className="msp-ledger-type-col" /><col className="msp-ledger-money-col" /><col className="msp-ledger-money-col" /><col className="msp-ledger-money-col" /></colgroup>
+                <thead><tr><th scope="col">Date</th><th scope="col">Product / Reference</th><th scope="col">Type</th><th scope="col" className="msp-ledger-number">Debit</th><th scope="col" className="msp-ledger-number">Credit</th><th scope="col" className="msp-ledger-number">Balance</th></tr></thead>
+                <tbody>{billingActivity.map((activity) => {
+                  const { order } = activity;
+                  const isPayment = activity.activityType === "payment";
+                  const status = isPayment ? activity.status : "";
+                  const isPending = status === "Pending confirmation";
+                  const isRejected = status === "Rejected";
+                  const transactionCurrency = order.currency || currency;
+                  const statusClass = isPending ? "is-review" : isRejected ? "is-rejected" : "is-outgoing";
+                  return <tr key={activity.ledgerId}>
+                    <td><div className="msp-ledger-date"><span className={`msp-payment-symbol ${isPayment ? statusClass : "is-charge"}`} title={isPayment ? "Payment" : "Charge"} aria-label={isPayment ? "Payment" : "Charge"}>{isPending ? <MspIcon name="pending" /> : isRejected ? "!" : <MspIcon name={isPayment ? "payment" : "charge"} />}</span><span>{formatDate(activity.activityDate)}</span></div></td>
+                    <td><PaymentProduct order={order} description={isPayment ? `Linked order ${order.request_no || "—"}` : order.request_no || "—"} onPreview={setImagePreview} /></td>
+                    <td><span className={`msp-ledger-type is-${activity.category.toLowerCase()}`}>{activity.category}</span>{isPending && <small className="msp-ledger-status is-review">In review</small>}{isRejected && <small className="msp-ledger-status is-rejected">Rejected</small>}</td>
+                    <td className="msp-ledger-number">{isPayment ? <span className="msp-ledger-dash">—</span> : <strong className="msp-ledger-debit">{formatMoney(activity.amount, transactionCurrency)}</strong>}</td>
+                    <td className="msp-ledger-number">{isPayment ? <><strong className={activity.countsTowardBalance ? "msp-ledger-credit" : "msp-ledger-unposted"}>{formatMoney(activity.amount, transactionCurrency)}</strong>{activity.proof_url && <a className="msp-ledger-receipt" href={getStaticUrl(activity.proof_url)} rel="noreferrer" target="_blank">Receipt ↗</a>}</> : <span className="msp-ledger-dash">—</span>}</td>
+                    <td className="msp-ledger-number"><strong className={activity.balance < 0 ? "msp-ledger-credit" : "msp-ledger-balance"}>{formatMoney(Math.abs(activity.balance), currency)}{activity.balance < 0 ? " CR" : ""}</strong></td>
+                  </tr>;
+                })}</tbody>
+              </table>
+            </div>
+            <p className="msp-ledger-help">Debit = charges. Credit = payments. CR = advance credit. Only confirmed payments affect the balance.</p>
+          </> : <div className="msp-empty"><span>✓</span><h3>No payments yet</h3></div>}
         </section>}
 
         {activeTab === "account" && <ServiceAccountSettings key={data?.client?.id} client={data?.client} authenticatedUser={authenticatedUser} load={load} onLogout={onLogout} />}

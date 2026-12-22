@@ -670,3 +670,40 @@
   .manufacturing-service-portal .msp-payments-view .msp-payment-inline .payment-product { min-width: 0; flex-basis: 100%; }
   .manufacturing-service-portal .msp-payments-view .msp-payment-inline .msp-payment-status { font-size: 10px; }
 }
+
+/* Service taker payment ledger */
+.manufacturing-service-portal .msp-ledger-scroll { overflow-x: auto; max-width: 100%; border: 1px solid #dfe5ef; border-radius: 13px; background: #fff; }
+.manufacturing-service-portal .msp-ledger-table { width: 100%; min-width: 890px; border-collapse: collapse; table-layout: fixed; text-align: left; }
+.msp-ledger-date-col { width: 151px; }
+.msp-ledger-type-col { width: 120px; }
+.msp-ledger-money-col { width: 142px; }
+.msp-ledger-table thead { background: #f4f6fa; }
+.msp-ledger-table th { padding: 12px 13px; font-size: 12px; color: #52617a; font-weight: 700; border-bottom: 1px solid #dce3ee; white-space: nowrap; }
+.msp-ledger-table td { padding: 13px; border-bottom: 1px solid #e9edf3; font-size: 13px; vertical-align: middle; }
+.msp-ledger-table tr:last-child td { border-bottom: 0; }
+.msp-ledger-table tbody tr:hover { background: #f8fafc; }
+.msp-ledger-table .msp-ledger-number { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.msp-ledger-date { display: flex; align-items: center; gap: 8px; color: #66758b; white-space: nowrap; font-size: 12px; }
+.msp-ledger-date .msp-payment-symbol { width: 32px; height: 32px; flex: 0 0 32px; border-radius: 9px; }
+.msp-ledger-date .msp-payment-symbol svg { width: 20px; height: 20px; }
+.msp-ledger-type { display: inline-block; font-size: 11px; font-weight: 750; border-radius: 6px; padding: 5px 8px; background: #eef1f6; color: #495871; }
+.msp-ledger-type.is-production { background: #fff1dc; color: #976119; }
+.msp-ledger-type.is-shipping { background: #e6f2fa; color: #21618c; }
+.msp-ledger-type.is-payment { background: #e8edff; color: #4359af; }
+.msp-ledger-type.is-fulfillment { background: #e8f1ee; color: #346957; }
+.msp-ledger-status { display: block; margin-top: 4px; font-size: 10px; color: #956318; }
+.msp-ledger-status.is-rejected { color: #a13f34; }
+.msp-ledger-debit { color: #a26820; font-size: 13px; }
+.msp-ledger-credit { color: #3154a8; font-size: 13px; }
+.msp-ledger-balance { color: #1c2942; font-size: 13px; }
+.msp-ledger-unposted,.msp-ledger-dash { color: #8c98a9; }
+.msp-ledger-receipt { display: block; margin-top: 4px; font-size: 11px; color: #5267b4; font-weight: 700; text-decoration: none; }
+.msp-ledger-help { font-size: 12px; color: #66758b; margin: 10px 4px 0; }
+.msp-ledger-warning { background: #fff3dc; color: #88581c; padding: 10px; border-radius: 8px; font-size: 12px; }
+@media (max-width: 760px) {
+  .manufacturing-service-portal .msp-ledger-table { min-width: 820px; }
+  .msp-ledger-date-col { width: 142px; }
+  .msp-ledger-type-col { width: 106px; }
+  .msp-ledger-money-col { width: 125px; }
+  .msp-ledger-table th, .msp-ledger-table td { padding: 10px; }
+}
