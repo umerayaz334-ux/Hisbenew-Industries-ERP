@@ -36,7 +36,7 @@ export default function PaymentProduct({ order, description, onPreview }) {
         {country && (
           <span
             className="payment-product-country"
-            title="Destination country from the saved customer shipping address"
+            aria-label={`Destination country: ${country}`}
             style={{
               display: "inline-flex",
               alignItems: "center",
