@@ -601,6 +601,7 @@ def order_response(order: ServiceTakerOrder) -> dict:
         "label_cost": 0.0 if is_cancelled else float(order.label_cost or 0),
         "other_cost": 0.0 if is_cancelled else float(order.other_cost or 0),
         "total_cost": order_total(order),
+        "charges_added_at": getattr(order, "charges_added_at", None),
         "currency": order.service_taker.currency if order.service_taker else "USD",
         "notes": order.notes,
         "item_quantity": item_quantity or package_quantity,
@@ -2437,10 +2438,14 @@ def update_order(
         }:
             value = clean_text(value)
         setattr(order, field, value)
+    previous_total = float(order.total_cost or 0)
     if order.status == "Cancelled":
         clear_order_costs(order)
+        order.charges_added_at = None
     else:
         order.total_cost = order_total(order)
+        if round(float(order.total_cost or 0), 2) != round(previous_total, 2):
+            order.charges_added_at = datetime.utcnow() if float(order.total_cost or 0) > 0 else None
     order.updated_at = datetime.utcnow()
     db.commit()
     db.refresh(order)
@@ -2537,6 +2542,8 @@ def ship_order(
     order.status = "Shipped"
     order.shipped_at = datetime.utcnow()
     order.total_cost = order_total(order)
+    if float(order.total_cost or 0) > 0 and not getattr(order, "charges_added_at", None):
+        order.charges_added_at = datetime.utcnow()
     order.updated_at = datetime.utcnow()
     db.commit()
     db.refresh(order)
