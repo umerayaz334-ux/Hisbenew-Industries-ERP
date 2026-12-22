@@ -3826,7 +3826,52 @@ const tabs = [
                     </tr></thead>
                     <tbody>{fulfillmentChargeOrders.map((order) => (
                       <tr key={order.id} style={{ borderBottom: "1px solid #f1f5f9" }}>
-                        <td style={{ display: "flex", alignItems: "center", gap: 10, padding: "13px 18px" }}><span className="service-charge-symbol" aria-label="Shipping charge" title="Shipping charge">−</span><span><strong>{order.request_no}</strong><small style={{ display: "block", marginTop: 3, color: "#64748b" }}>{order.recipient_name} · {shortDate(order.updated_at || order.created_at)}</small></span></td>
+                        <td style={{ display: "flex", alignItems: "center", gap: 10, padding: "13px 18px" }}>
+                          <span className="service-charge-symbol" aria-label="Shipping charge" title="Shipping charge">−</span>
+                          <span style={{ minWidth: 0 }}>
+                            <strong>{order.request_no}</strong>
+                            <small style={{ display: "block", marginTop: 3, color: "#64748b" }}>
+                              {order.recipient_name} · {shortDate(order.updated_at || order.created_at)}
+                            </small>
+                            <span style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 6, marginTop: 5 }}>
+                              <small style={{ color: "#334155", fontWeight: 650 }}>
+                                {Array.isArray(order.items) && order.items.length
+                                  ? order.items.map((item) => item.product_name || item.name || item.sku).filter(Boolean).join(", ")
+                                  : order.product_name || order.product_description || "Shipment"}
+                              </small>
+                              {(() => {
+                                const rawCountry = order.country || order.destination_country || order.shipping_country || "";
+                                const addressText = order.shipping_address || order.recipient_address || order.address || "";
+                                const addressCountry = typeof addressText === "string"
+                                  ? addressText.split(",").map((part) => part.trim()).filter(Boolean).at(-1)
+                                  : "";
+                                const country = String(rawCountry || addressCountry || "").trim();
+                                return country ? (
+                                  <span
+                                    title="Destination country from the saved shipping address"
+                                    style={{
+                                      display: "inline-flex",
+                                      alignItems: "center",
+                                      border: "1px solid #bfdbfe",
+                                      borderRadius: 999,
+                                      padding: "2px 8px",
+                                      background: "#eff6ff",
+                                      color: "#1d4ed8",
+                                      fontSize: 10,
+                                      fontWeight: 800,
+                                      lineHeight: 1.5,
+                                      whiteSpace: "nowrap",
+                                    }}
+                                  >
+                                    {country}
+                                  </span>
+                                ) : (
+                                  <span style={{ color: "#94a3b8", fontSize: 10 }}>Country missing</span>
+                                );
+                              })()}
+                            </span>
+                          </span>
+                        </td>
                         <td style={{ padding: "13px 18px" }}>{order.tracking_number || "Pending"}{order.courier ? <span style={{ display: "block", marginTop: 3, color: "#64748b" }}>{order.courier}</span> : null}</td>
                         <td style={{ padding: "13px 18px" }}><Status value={order.status} /></td>
                         <td style={{ padding: "13px 18px", textAlign: "right", whiteSpace: "nowrap", fontWeight: 750 }}>{money(order.total_cost, order.currency)}</td>
