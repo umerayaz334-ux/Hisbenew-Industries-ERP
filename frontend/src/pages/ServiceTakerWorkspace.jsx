@@ -754,17 +754,60 @@ const visibleProducts = useMemo(
       orderDate: payment.paid_at || payment.created_at,
       amount: Number(payment.amount || 0),
     })),
+    ...manufacturingOrders
+      .filter((order) => !["Cancelled", "Rejected"].includes(order.status))
+      .flatMap((order) => {
+        const rows = [];
+        const quoteAmount = Number(order.quoted_total ?? (Number(order.quoted_unit_price || 0) * Number(order.quantity || 0) + Number(order.other_cost || 0)));
+        if (quoteAmount > 0) rows.push({
+          id: `quote-charge-${order.id}`,
+          type: "charge",
+          order,
+          category: "Production quotation",
+          date: billingDateMode === "order" ? order.created_at : (order.quote_costs_updated_at || order.created_at),
+          orderDate: order.created_at,
+          legacyChargeDate: billingDateMode === "added" && !order.quote_costs_updated_at,
+          amount: quoteAmount,
+        });
+        const shippingAmount = Number(order.shipping_cost || 0);
+        if (shippingAmount > 0) rows.push({
+          id: `manufacturing-shipping-charge-${order.id}`,
+          type: "charge",
+          order,
+          category: "Shipping",
+          date: billingDateMode === "order" ? order.created_at : (order.shipping_costs_updated_at || order.created_at),
+          orderDate: order.created_at,
+          legacyChargeDate: billingDateMode === "added" && !order.shipping_costs_updated_at,
+          amount: shippingAmount,
+        });
+        return rows;
+      }),
     ...fulfillmentChargeOrders.map((order) => ({
       id: `charge-${order.id}`,
       type: "charge",
       order,
+      category: "Shipping",
       date: billingDateMode === "order"
         ? order.requested_at || order.request_date || order.created_at
-        : order.charges_added_at || order.updated_at || order.created_at,
+        : order.charges_added_at || order.created_at,
       orderDate: order.requested_at || order.request_date || order.created_at,
       legacyChargeDate: billingDateMode === "added" && !order.charges_added_at,
       amount: Number(order.total_cost || 0),
     })),
+    ...shippingRequests
+      .filter((shipment) => shipment.request_type !== "manufacturing" && shipment.status !== "Cancelled" && Number(shipment.shipping_cost || 0) > 0)
+      .map((shipment) => ({
+        id: `parcel-shipping-charge-${shipment.id}`,
+        type: "charge",
+        order: { ...shipment, product_name: shipment.item_description, status: shipment.status },
+        category: "Shipping",
+        date: billingDateMode === "order"
+          ? shipment.created_at
+          : shipment.charges_added_at || shipment.created_at,
+        orderDate: shipment.created_at,
+        legacyChargeDate: billingDateMode === "added" && !shipment.charges_added_at,
+        amount: Number(shipment.shipping_cost || 0),
+      })),
   ]
     .filter((row) => billingActivityFilter === "all" || row.type === billingActivityFilter)
     .sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
