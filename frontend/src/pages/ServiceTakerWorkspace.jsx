@@ -3937,7 +3937,18 @@ const tabs = [
                     </tr></thead>
                     <tbody>{fulfillmentChargeOrders.map((order) => (
                       <tr key={order.id} style={{ borderBottom: "1px solid #f1f5f9" }}>
-                        <td style={{ display: "flex", alignItems: "center", gap: 10, padding: "13px 18px" }}><span className="service-charge-symbol" aria-label="Shipping charge" title="Shipping charge">−</span><span><strong>{order.request_no}</strong><small style={{ display: "block", marginTop: 3, color: "#64748b" }}>{order.recipient_name} · {shortDate(order.updated_at || order.created_at)}</small></span></td>
+                        <td style={{ padding: "13px 18px" }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                            <span className="service-charge-symbol" aria-label="Shipping charge" title="Shipping charge">−</span>
+                            <div style={{ minWidth: 0 }}>
+                              <strong>{order.request_no}</strong>
+                              <small style={{ display: "block", marginTop: 3, color: "#64748b" }}>{order.recipient_name} · {shortDate(order.updated_at || order.created_at)}</small>
+                            </div>
+                          </div>
+                          <div style={{ marginTop: 7, paddingLeft: 34 }}>
+                            <PaymentProduct order={order} description={`Linked order ${order.request_no}`} />
+                          </div>
+                        </td>
                         <td style={{ padding: "13px 18px" }}>{order.tracking_number || "Pending"}{order.courier ? <span style={{ display: "block", marginTop: 3, color: "#64748b" }}>{order.courier}</span> : null}</td>
                         <td style={{ padding: "13px 18px" }}><Status value={order.status} /></td>
                         <td style={{ padding: "13px 18px", textAlign: "right", whiteSpace: "nowrap", fontWeight: 750 }}>{money(order.total_cost, order.currency)}</td>
