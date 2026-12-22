@@ -522,6 +522,7 @@ export default function ServiceTakerWorkspace({
   const [activeTab, setActiveTab] = useState(
     isAdmin ? "clients" : initialTab
   );
+  const [billingActivityFilter, setBillingActivityFilter] = useState("all");
   const [clientFilter, setClientFilter] = useState("all");
   const [search, setSearch] = useState("");
   const [modal, setModal] = useState("");
@@ -742,6 +743,26 @@ const visibleProducts = useMemo(
     (sum, order) => sum + Number(order.total_cost || 0),
     0
   );
+  const billingActivityRows = [
+    ...allManufacturingPaymentHistoryRows.map(({ order, payment }) => ({
+      id: `payment-${payment.id}`,
+      type: "payment",
+      order,
+      payment,
+      date: payment.paid_at || payment.created_at,
+      amount: Number(payment.amount || 0),
+    })),
+    ...fulfillmentChargeOrders.map((order) => ({
+      id: `charge-${order.id}`,
+      type: "charge",
+      order,
+      date: order.charges_added_at || order.updated_at || order.created_at,
+      legacyChargeDate: !order.charges_added_at,
+      amount: Number(order.total_cost || 0),
+    })),
+  ]
+    .filter((row) => billingActivityFilter === "all" || row.type === billingActivityFilter)
+    .sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
   const localQuoteRequests = manufacturingOrders.filter(
     (order) => order.status === "Quote requested"
   ).length;
@@ -3772,191 +3793,133 @@ const tabs = [
               </div>
             </div>
 
-            {/* Action Bar */}
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 8, padding: "14px 20px", boxShadow: "0 1px 3px rgba(0,0,0,0.02)" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: "#0f172a" }}>
-                  Payment Records & Receipts
-                </h3>
-                <span style={{ fontSize: 12, fontWeight: 700, background: "#f1f5f9", color: "#475569", padding: "2px 10px", borderRadius: 12 }}>
-                  {allManufacturingPaymentHistoryRows.length} records
-                </span>
+            {/* Unified chronological account ledger */}
+            <section style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 10, overflow: "hidden", boxShadow: "0 1px 3px rgba(0,0,0,0.03)" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, padding: "16px 20px", borderBottom: "1px solid #e2e8f0" }}>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: 16, fontWeight: 750, color: "#0f172a" }}>Account Activity Ledger</h3>
+                  <p style={{ margin: "4px 0 0", color: "#64748b", fontSize: 12 }}>Payments and shipping charges in the order they were recorded, newest first.</p>
+                </div>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  {[
+                    { value: "all", label: "All activity" },
+                    { value: "charge", label: "Charges added" },
+                    { value: "payment", label: "Payments made" },
+                  ].map((option) => (
+                    <button
+                      key={option.value}
+                      type="button"
+                      onClick={() => setBillingActivityFilter(option.value)}
+                      aria-pressed={billingActivityFilter === option.value}
+                      style={{
+                        border: billingActivityFilter === option.value ? "1px solid #0f766e" : "1px solid #cbd5e1",
+                        borderRadius: 7,
+                        padding: "7px 11px",
+                        background: billingActivityFilter === option.value ? "#f0fdfa" : "#ffffff",
+                        color: billingActivityFilter === option.value ? "#0f766e" : "#475569",
+                        fontSize: 12,
+                        fontWeight: 700,
+                        cursor: "pointer",
+                      }}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <button
-                
-                onClick={() => openManufacturingPaymentProof()}
-                type="button"
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 8,
-                  background: "#0f766e",
-                  color: "#ffffff",
-                  border: "none",
-                  borderRadius: 6,
-                  padding: "9px 18px",
-                  fontSize: 13,
-                  fontWeight: 650,
-                  cursor: "pointer",
-                  boxShadow: "0 1px 2px rgba(0,0,0,0.05)",
-                }}
-              >
-                + Record Payment Screenshot
-              </button>
-            </div>
-
-            {/* Table Container */}
-            <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 8, overflow: "hidden", boxShadow: "0 1px 3px rgba(0,0,0,0.03)" }}>
-              <div style={{ overflowX: "auto" }}>
-                {allManufacturingPaymentHistoryRows.length === 0 ? (
-                  <div style={{ textAlign: "center", padding: "60px 20px", color: "#64748b" }}>
-                    <p style={{ margin: "0 0 6px 0", fontSize: 15, fontWeight: 700, color: "#1e293b" }}>No payment records found</p>
-                    <span style={{ fontSize: 13 }}>Submitted payment screenshots and confirmed transactions will be displayed here.</span>
-                  </div>
-                ) : (
-                  <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left", fontSize: 13 }}>
+              <div style={{ padding: "10px 20px", background: "#f8fafc", borderBottom: "1px solid #e2e8f0", color: "#64748b", fontSize: 11.5 }}>
+                A shipping charge is dated when Hisbenew adds or changes the charge—not when the original shipment was requested. Payment entries use the payment date.
+              </div>
+              {billingActivityRows.length === 0 ? (
+                <div style={{ textAlign: "center", padding: "48px 20px", color: "#64748b" }}>
+                  <p style={{ margin: "0 0 6px", fontSize: 14, fontWeight: 700, color: "#1e293b" }}>No account activity found</p>
+                  <span style={{ fontSize: 12.5 }}>New shipping charges and payments will appear here in date order.</span>
+                </div>
+              ) : (
+                <div style={{ overflowX: "auto" }}>
+                  <table style={{ width: "100%", minWidth: 850, borderCollapse: "collapse", textAlign: "left", fontSize: 13 }}>
                     <thead>
                       <tr style={{ background: "#f8fafc", borderBottom: "1px solid #e2e8f0" }}>
-                        <th style={{ padding: "12px 18px", fontSize: 11, fontWeight: 700, color: "#475569", textTransform: "uppercase", letterSpacing: "0.04em", whiteSpace: "nowrap" }}>Date & Time</th>
-                        <th style={{ padding: "12px 18px", fontSize: 11, fontWeight: 700, color: "#475569", textTransform: "uppercase", letterSpacing: "0.04em" }}>Description / Type</th>
-                        <th style={{ padding: "12px 18px", fontSize: 11, fontWeight: 700, color: "#475569", textTransform: "uppercase", letterSpacing: "0.04em" }}>Amount Paid</th>
-                        <th style={{ padding: "12px 18px", fontSize: 11, fontWeight: 700, color: "#475569", textTransform: "uppercase", letterSpacing: "0.04em" }}>Method & Details</th>
-                        <th style={{ padding: "12px 18px", fontSize: 11, fontWeight: 700, color: "#475569", textTransform: "uppercase", letterSpacing: "0.04em" }}>Status</th>
-                        <th style={{ padding: "12px 18px", fontSize: 11, fontWeight: 700, color: "#475569", textTransform: "uppercase", letterSpacing: "0.04em", textAlign: "right" }}>Proof Receipt</th>
+                        <th style={{ padding: "12px 16px", color: "#475569", fontSize: 10.5, textTransform: "uppercase", letterSpacing: "0.04em", whiteSpace: "nowrap" }}>Date & Time recorded</th>
+                        <th style={{ padding: "12px 16px", color: "#475569", fontSize: 10.5, textTransform: "uppercase", letterSpacing: "0.04em" }}>Activity / Order</th>
+                        <th style={{ padding: "12px 16px", color: "#475569", fontSize: 10.5, textTransform: "uppercase", letterSpacing: "0.04em", textAlign: "right" }}>Debit · Charges</th>
+                        <th style={{ padding: "12px 16px", color: "#475569", fontSize: 10.5, textTransform: "uppercase", letterSpacing: "0.04em", textAlign: "right" }}>Credit · Payments</th>
+                        <th style={{ padding: "12px 16px", color: "#475569", fontSize: 10.5, textTransform: "uppercase", letterSpacing: "0.04em" }}>Details / Status</th>
+                        <th style={{ padding: "12px 16px", color: "#475569", fontSize: 10.5, textTransform: "uppercase", letterSpacing: "0.04em", textAlign: "right" }}>Receipt</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {allManufacturingPaymentHistoryRows.map(({ order, payment }) => (
-                        <tr key={payment.id} style={{ borderBottom: "1px solid #f1f5f9", transition: "background 0.15s" }}>
-                          <td style={{ padding: "14px 18px", whiteSpace: "nowrap" }}>
-                            <strong style={{ fontSize: 13, color: "#0f172a", display: "block" }}>{formatDateTime(payment.paid_at || payment.created_at)}</strong>
-                          </td>
-                          <td style={{ padding: "14px 18px" }}>
-                            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                              <span className={`service-account-payment-symbol ${payment.status === "Pending confirmation" ? "is-review" : payment.status === "Rejected" ? "is-rejected" : ""}`} aria-label={payment.status === "Pending confirmation" ? "Payment awaiting review" : payment.status === "Rejected" ? "Payment needs attention" : "Payment made by customer"} title={payment.status === "Pending confirmation" ? "Payment awaiting review" : payment.status === "Rejected" ? "Payment needs attention" : "Payment made by customer"}>{payment.status === "Pending confirmation" ? "…" : payment.status === "Rejected" ? "!" : "↑"}</span>
-                              <PaymentProduct order={order} description={`Payment made · Linked order ${order.request_no}`} />
-                            </div>
-                            {payment.note && (
-                              <span style={{ fontSize: 12, color: "#64748b", display: "block", marginTop: 2 }}>{payment.note}</span>
+                      {billingActivityRows.map((entry) => (
+                        <tr key={entry.id} style={{ borderBottom: "1px solid #f1f5f9" }}>
+                          <td style={{ padding: "13px 16px", whiteSpace: "nowrap" }}>
+                            <strong style={{ display: "block", color: "#0f172a", fontSize: 12.5 }}>{formatDateTime(entry.date)}</strong>
+                            {entry.type === "charge" && entry.legacyChargeDate ? (
+                              <small style={{ display: "block", marginTop: 3, color: "#a16207", fontSize: 10.5 }}>Legacy date · last shipment update</small>
+                            ) : (
+                              <small style={{ display: "block", marginTop: 3, color: "#64748b", fontSize: 10.5 }}>{entry.type === "charge" ? "Charge added" : "Payment recorded"}</small>
                             )}
                           </td>
-                          <td style={{ padding: "14px 18px", whiteSpace: "nowrap" }}>
-                            <strong style={{ color: payment.status === "Confirmed" ? "#16a34a" : "#d97706", fontSize: 15, display: "block" }}>
-                              {money(payment.amount, currency)}
-                            </strong>
+                          <td style={{ padding: "13px 16px", minWidth: 220 }}>
+                            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 7 }}>
+                              <span
+                                className={entry.type === "charge" ? "service-charge-symbol" : "service-account-payment-symbol"}
+                                aria-label={entry.type === "charge" ? "Shipping charge" : "Customer payment"}
+                                title={entry.type === "charge" ? "Shipping charge" : "Customer payment"}
+                              >
+                                {entry.type === "charge" ? "−" : entry.payment?.status === "Pending confirmation" ? "…" : entry.payment?.status === "Rejected" ? "!" : "↑"}
+                              </span>
+                              <strong style={{ color: "#0f172a", fontSize: 12.5 }}>{entry.type === "charge" ? "Shipping charge added" : "Customer payment"}</strong>
+                            </div>
+                            <PaymentProduct
+                              order={entry.order}
+                              description={entry.type === "charge" ? `Shipment · ${entry.order.request_no}` : `Linked order · ${entry.order.request_no}`}
+                            />
                           </td>
-                          <td style={{ padding: "14px 18px" }}>
-                            <span style={{ fontSize: 12.5, color: "#334155", fontWeight: 600, display: "block" }}>
-                              {payment.method || "Bank Transfer"}
-                            </span>
-                            {payment.reference && (
-                              <code style={{ fontSize: 11, background: "#f1f5f9", padding: "2px 6px", borderRadius: 4, color: "#475569", display: "inline-block", marginTop: 3 }}>
-                                Ref: {payment.reference}
-                              </code>
+                          <td style={{ padding: "13px 16px", textAlign: "right", whiteSpace: "nowrap", color: entry.type === "charge" ? "#b91c1c" : "#94a3b8", fontWeight: entry.type === "charge" ? 750 : 500 }}>
+                            {entry.type === "charge" ? money(entry.amount, entry.order.currency || currency) : "—"}
+                          </td>
+                          <td style={{ padding: "13px 16px", textAlign: "right", whiteSpace: "nowrap", color: entry.type === "payment" && entry.payment?.status === "Confirmed" ? "#15803d" : "#94a3b8", fontWeight: 750 }}>
+                            {entry.type === "payment" && entry.payment?.status === "Confirmed" ? money(entry.amount, currency) : "—"}
+                          </td>
+                          <td style={{ padding: "13px 16px", minWidth: 150 }}>
+                            {entry.type === "charge" ? (
+                              <>
+                                <Status value={entry.order.status} />
+                                <small style={{ display: "block", marginTop: 4, color: "#64748b" }}>{entry.order.courier || "Courier pending"}{entry.order.tracking_number ? ` · ${entry.order.tracking_number}` : ""}</small>
+                              </>
+                            ) : (
+                              <>
+                                <Status value={entry.payment?.status || "Confirmed"} />
+                                <small style={{ display: "block", marginTop: 4, color: "#64748b" }}>{entry.payment?.method || "Bank Transfer"}{entry.payment?.reference ? ` · Ref: ${entry.payment.reference}` : ""}</small>
+                                {entry.payment?.note ? <small style={{ display: "block", marginTop: 3, color: "#64748b" }}>{entry.payment.note}</small> : null}
+                              </>
                             )}
                           </td>
-                          <td style={{ padding: "14px 18px", whiteSpace: "nowrap" }}>
-                            <Status value={payment.status || "Confirmed"} />
-                          </td>
-                          <td style={{ padding: "14px 18px", textAlign: "right" }}>
-                            <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 8 }}>
-                              {payment.proof_url ? (
-                                <a
-                                  href={getStaticUrl(payment.proof_url)}
-                                  rel="noreferrer"
-                                  target="_blank"
-                                  style={{
-                                    fontSize: 12,
-                                    padding: "5px 11px",
-                                    color: "#0f766e",
-                                    fontWeight: 700,
-                                    background: "#f0fdfa",
-                                    border: "1px solid #ccfbf1",
-                                    borderRadius: 5,
-                                    textDecoration: "none",
-                                    display: "inline-flex",
-                                    alignItems: "center",
-                                    gap: 4,
-                                  }}
-                                >
-                                  View Receipt &#8599;
-                                </a>
-                              ) : (
-                                <span style={{ fontSize: 11.5, color: "#94a3b8" }}>No receipt</span>
-                              )}
-                              {payment.status === "Pending confirmation" && (
-                                <label
-                                  style={{
-                                    fontSize: 12,
-                                    padding: "5px 11px",
-                                    color: "#475569",
-                                    fontWeight: 600,
-                                    background: "#ffffff",
-                                    border: "1px solid #cbd5e1",
-                                    borderRadius: 5,
-                                    cursor: "pointer",
-                                    display: "inline-flex",
-                                    alignItems: "center",
-                                  }}
-                                >
-                                  {payment.proof_url ? "Replace" : "Upload"}
-                                  <input
-                                    accept={PAYMENT_PROOF_ACCEPT}
-                                    disabled={busy === `manufacturing-proof-${payment.id}`}
-                                    onChange={(event) => uploadManufacturingPaymentProof(order, payment, event.target.files?.[0])}
-                                    style={{ display: "none" }}
-                                    type="file"
-                                  />
-                                </label>
-                              )}
-                            </div>
+                          <td style={{ padding: "13px 16px", textAlign: "right", whiteSpace: "nowrap" }}>
+                            {entry.type === "payment" && entry.payment?.proof_url ? (
+                              <a href={getStaticUrl(entry.payment.proof_url)} rel="noreferrer" target="_blank" style={{ color: "#0f766e", fontSize: 11.5, fontWeight: 750, textDecoration: "none" }}>View receipt ↗</a>
+                            ) : entry.type === "payment" && entry.payment?.status === "Pending confirmation" ? (
+                              <label style={{ color: "#475569", fontSize: 11.5, fontWeight: 650, cursor: "pointer" }}>
+                                Upload
+                                <input
+                                  accept={PAYMENT_PROOF_ACCEPT}
+                                  disabled={busy === `manufacturing-proof-${entry.payment.id}`}
+                                  onChange={(event) => uploadManufacturingPaymentProof(entry.order, entry.payment, event.target.files?.[0])}
+                                  style={{ display: "none" }}
+                                  type="file"
+                                />
+                              </label>
+                            ) : <span style={{ color: "#94a3b8" }}>—</span>}
                           </td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
-                )}
-              </div>
-            </div>
-
-            <section style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 8, overflow: "hidden", boxShadow: "0 1px 3px rgba(0,0,0,0.03)" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "14px 20px", borderBottom: "1px solid #e2e8f0" }}>
-                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: "#0f172a" }}>Shipping charges</h3>
-                <span style={{ fontSize: 12, color: "#64748b" }}>Added when the company updates a shipment</span>
-              </div>
-              {fulfillmentChargeOrders.length === 0 ? (
-                <p style={{ margin: 0, padding: "22px 20px", color: "#64748b", fontSize: 13 }}>No shipping charges have been added yet.</p>
-              ) : (
-                <div style={{ overflowX: "auto" }}>
-                  <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left", fontSize: 13 }}>
-                    <thead><tr style={{ background: "#f8fafc", borderBottom: "1px solid #e2e8f0" }}>
-                      <th style={{ padding: "11px 18px", color: "#475569", fontSize: 11, textTransform: "uppercase" }}>Shipment</th>
-                      <th style={{ padding: "11px 18px", color: "#475569", fontSize: 11, textTransform: "uppercase" }}>Tracking</th>
-                      <th style={{ padding: "11px 18px", color: "#475569", fontSize: 11, textTransform: "uppercase" }}>Status</th>
-                      <th style={{ padding: "11px 18px", color: "#475569", fontSize: 11, textTransform: "uppercase", textAlign: "right" }}>Charge</th>
-                    </tr></thead>
-                    <tbody>{fulfillmentChargeOrders.map((order) => (
-                      <tr key={order.id} style={{ borderBottom: "1px solid #f1f5f9" }}>
-                        <td style={{ padding: "13px 18px" }}>
-                          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                            <span className="service-charge-symbol" aria-label="Shipping charge" title="Shipping charge">−</span>
-                            <div style={{ minWidth: 0 }}>
-                              <strong>{order.request_no}</strong>
-                              <small style={{ display: "block", marginTop: 3, color: "#64748b" }}>{order.recipient_name} · {shortDate(order.updated_at || order.created_at)}</small>
-                            </div>
-                          </div>
-                          <div style={{ marginTop: 7, paddingLeft: 34 }}>
-                            <PaymentProduct order={order} description={`Linked order ${order.request_no}`} />
-                          </div>
-                        </td>
-                        <td style={{ padding: "13px 18px" }}>{order.tracking_number || "Pending"}{order.courier ? <span style={{ display: "block", marginTop: 3, color: "#64748b" }}>{order.courier}</span> : null}</td>
-                        <td style={{ padding: "13px 18px" }}><Status value={order.status} /></td>
-                        <td style={{ padding: "13px 18px", textAlign: "right", whiteSpace: "nowrap", fontWeight: 750 }}>{money(order.total_cost, order.currency)}</td>
-                      </tr>
-                    ))}</tbody>
-                  </table>
                 </div>
               )}
+              <div style={{ padding: "10px 16px", borderTop: "1px solid #e2e8f0", color: "#64748b", fontSize: 11 }}>
+                Historical shipping entries created before this update use the last saved shipment update as an estimated recorded date. All new charge additions will carry their exact timestamp.
+              </div>
             </section>
           </div>
         )}
