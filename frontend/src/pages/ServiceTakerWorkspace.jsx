@@ -3381,7 +3381,7 @@ const tabs = [
         )}
 
         {activeTab === "quotations" && !isAdmin && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 16, padding: "20px 24px", background: "#f8fafc", minHeight: "calc(100vh - 64px)", width: "100%", boxSizing: "border-box" }}>
+          <div className="service-billing-page" style={{ display: "flex", flexDirection: "column", gap: 16, padding: "20px 24px", background: "#f8fafc", minHeight: "calc(100vh - 64px)", width: "100%", boxSizing: "border-box" }}>
             {/* Top Metrics Cards */}
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14 }}>
               <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 8, padding: "18px 20px", display: "flex", flexDirection: "column", gap: 6, boxShadow: "0 1px 3px rgba(0,0,0,0.03)" }}>
@@ -3737,7 +3737,7 @@ const tabs = [
         {activeTab === "billing" && !isAdmin && (
           <div style={{ display: "flex", flexDirection: "column", gap: 16, padding: "20px 24px", background: "#f8fafc", minHeight: "calc(100vh - 64px)", width: "100%", boxSizing: "border-box" }}>
             {/* Top Stat Cards */}
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 14 }}>
+            <div className="service-billing-stat-grid" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 14 }}>
               <div style={{ background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 8, padding: "18px 20px", display: "flex", flexDirection: "column", gap: 6, boxShadow: "0 1px 3px rgba(0,0,0,0.03)" }}>
                 <span style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em", color: "#64748b" }}>
                   Total Confirmed Paid
@@ -3836,8 +3836,8 @@ const tabs = [
                   <span style={{ fontSize: 12.5 }}>New shipping charges and payments will appear here in date order.</span>
                 </div>
               ) : (
-                <div style={{ overflowX: "auto" }}>
-                  <table style={{ width: "100%", minWidth: 850, borderCollapse: "collapse", textAlign: "left", fontSize: 13 }}>
+                <div className="service-billing-ledger-scroll" style={{ overflowX: "auto" }}>
+                  <table className="service-billing-ledger-table" style={{ width: "100%", minWidth: 850, borderCollapse: "collapse", textAlign: "left", fontSize: 13 }}>
                     <thead>
                       <tr style={{ background: "#f8fafc", borderBottom: "1px solid #e2e8f0" }}>
                         <th style={{ padding: "12px 16px", color: "#475569", fontSize: 10.5, textTransform: "uppercase", letterSpacing: "0.04em", whiteSpace: "nowrap" }}>Date & Time recorded</th>
@@ -3851,7 +3851,7 @@ const tabs = [
                     <tbody>
                       {billingActivityRows.map((entry) => (
                         <tr key={entry.id} style={{ borderBottom: "1px solid #f1f5f9" }}>
-                          <td style={{ padding: "13px 16px", whiteSpace: "nowrap" }}>
+                          <td data-label="Date & Time" style={{ padding: "13px 16px", whiteSpace: "nowrap" }}>
                             <strong style={{ display: "block", color: "#0f172a", fontSize: 12.5 }}>{formatDateTime(entry.date)}</strong>
                             {entry.type === "charge" && entry.legacyChargeDate ? (
                               <small style={{ display: "block", marginTop: 3, color: "#a16207", fontSize: 10.5 }}>Legacy date · last shipment update</small>
@@ -3859,7 +3859,7 @@ const tabs = [
                               <small style={{ display: "block", marginTop: 3, color: "#64748b", fontSize: 10.5 }}>{entry.type === "charge" ? "Charge added" : "Payment recorded"}</small>
                             )}
                           </td>
-                          <td style={{ padding: "13px 16px", minWidth: 220 }}>
+                          <td data-label="Activity / Order" style={{ padding: "13px 16px", minWidth: 220 }}>
                             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 7 }}>
                               <span
                                 className={entry.type === "charge" ? "service-charge-symbol" : "service-account-payment-symbol"}
@@ -3875,13 +3875,13 @@ const tabs = [
                               description={entry.type === "charge" ? `Shipment · ${entry.order.request_no}` : `Linked order · ${entry.order.request_no}`}
                             />
                           </td>
-                          <td style={{ padding: "13px 16px", textAlign: "right", whiteSpace: "nowrap", color: entry.type === "charge" ? "#b91c1c" : "#94a3b8", fontWeight: entry.type === "charge" ? 750 : 500 }}>
+                          <td data-label="Debit · Charges" style={{ padding: "13px 16px", textAlign: "right", whiteSpace: "nowrap", color: entry.type === "charge" ? "#b91c1c" : "#94a3b8", fontWeight: entry.type === "charge" ? 750 : 500 }}>
                             {entry.type === "charge" ? money(entry.amount, entry.order.currency || currency) : "—"}
                           </td>
-                          <td style={{ padding: "13px 16px", textAlign: "right", whiteSpace: "nowrap", color: entry.type === "payment" && entry.payment?.status === "Confirmed" ? "#15803d" : "#94a3b8", fontWeight: 750 }}>
+                          <td data-label="Credit · Payments" style={{ padding: "13px 16px", textAlign: "right", whiteSpace: "nowrap", color: entry.type === "payment" && entry.payment?.status === "Confirmed" ? "#15803d" : "#94a3b8", fontWeight: 750 }}>
                             {entry.type === "payment" && entry.payment?.status === "Confirmed" ? money(entry.amount, currency) : "—"}
                           </td>
-                          <td style={{ padding: "13px 16px", minWidth: 150 }}>
+                          <td data-label="Details / Status" style={{ padding: "13px 16px", minWidth: 150 }}>
                             {entry.type === "charge" ? (
                               <>
                                 <Status value={entry.order.status} />
@@ -3895,7 +3895,7 @@ const tabs = [
                               </>
                             )}
                           </td>
-                          <td style={{ padding: "13px 16px", textAlign: "right", whiteSpace: "nowrap" }}>
+                          <td data-label="Receipt" style={{ padding: "13px 16px", textAlign: "right", whiteSpace: "nowrap" }}>
                             {entry.type === "payment" && entry.payment?.proof_url ? (
                               <a href={getStaticUrl(entry.payment.proof_url)} rel="noreferrer" target="_blank" style={{ color: "#0f766e", fontSize: 11.5, fontWeight: 750, textDecoration: "none" }}>View receipt ↗</a>
                             ) : entry.type === "payment" && entry.payment?.status === "Pending confirmation" ? (
