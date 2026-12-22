@@ -764,7 +764,7 @@ const visibleProducts = useMemo(
           type: "charge",
           order,
           category: "Production quotation",
-          date: billingDateMode === "order" ? order.created_at : (order.quote_costs_updated_at || order.updated_at || order.created_at),
+          date: billingDateMode === "order" ? order.created_at : (order.quote_costs_updated_at || order.created_at),
           orderDate: order.created_at,
           legacyChargeDate: billingDateMode === "added" && !order.quote_costs_updated_at,
           amount: quoteAmount,
@@ -775,7 +775,7 @@ const visibleProducts = useMemo(
           type: "charge",
           order,
           category: "Shipping",
-          date: billingDateMode === "order" ? order.created_at : (order.shipping_costs_updated_at || order.updated_at || order.created_at),
+          date: billingDateMode === "order" ? order.created_at : (order.shipping_costs_updated_at || order.created_at),
           orderDate: order.created_at,
           legacyChargeDate: billingDateMode === "added" && !order.shipping_costs_updated_at,
           amount: shippingAmount,
@@ -789,7 +789,7 @@ const visibleProducts = useMemo(
       category: "Shipping",
       date: billingDateMode === "order"
         ? order.requested_at || order.request_date || order.created_at
-        : order.charges_added_at || order.updated_at || order.created_at,
+        : order.charges_added_at || order.created_at,
       orderDate: order.requested_at || order.request_date || order.created_at,
       legacyChargeDate: billingDateMode === "added" && !order.charges_added_at,
       amount: Number(order.total_cost || 0),
@@ -803,7 +803,7 @@ const visibleProducts = useMemo(
         category: "Shipping",
         date: billingDateMode === "order"
           ? shipment.created_at
-          : shipment.charges_added_at || shipment.updated_at || shipment.created_at,
+          : shipment.charges_added_at || shipment.created_at,
         orderDate: shipment.created_at,
         legacyChargeDate: billingDateMode === "added" && !shipment.charges_added_at,
         amount: Number(shipment.shipping_cost || 0),
@@ -3928,7 +3928,7 @@ const tabs = [
                           <td data-label="Date & Time" style={{ padding: "13px 16px", whiteSpace: "nowrap" }}>
                             <strong style={{ display: "block", color: "#0f172a", fontSize: 12.5 }}>{formatDateTime(entry.date)}</strong>
                             {entry.type === "charge" && entry.legacyChargeDate ? (
-                              <small style={{ display: "block", marginTop: 3, color: "#a16207", fontSize: 10.5 }}>Legacy date · last shipment update</small>
+                              <small style={{ display: "block", marginTop: 3, color: "#a16207", fontSize: 10.5 }}>Legacy date · original request date</small>
                             ) : (
                               <small style={{ display: "block", marginTop: 3, color: "#64748b", fontSize: 10.5 }}>{entry.type === "charge" ? "Charge added" : "Payment recorded"}</small>
                             )}
