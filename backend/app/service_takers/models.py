@@ -246,6 +246,7 @@ class ServiceTakerOrder(Base):
     label_cost = Column(Float, nullable=False, default=0)
     other_cost = Column(Float, nullable=False, default=0)
     total_cost = Column(Float, nullable=False, default=0)
+    charges_added_at = Column(DateTime, nullable=True, index=True)
     notes = Column(Text, nullable=True)
     submitted_at = Column(DateTime, nullable=False, default=datetime.utcnow)
     shipped_at = Column(DateTime, nullable=True)
