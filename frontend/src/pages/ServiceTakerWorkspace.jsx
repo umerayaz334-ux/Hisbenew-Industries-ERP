@@ -3942,11 +3942,11 @@ const tabs = [
                               >
                                 {entry.type === "charge" ? "−" : entry.payment?.status === "Pending confirmation" ? "…" : entry.payment?.status === "Rejected" ? "!" : "↑"}
                               </span>
-                              <strong style={{ color: "#0f172a", fontSize: 12.5 }}>{entry.type === "charge" ? "Shipping charge added" : "Customer payment"}</strong>
+                              <strong style={{ color: "#0f172a", fontSize: 12.5 }}>{entry.type === "charge" ? (entry.category === "Production quotation" ? "Production quotation added" : "Shipping charge added") : "Customer payment"}</strong>
                             </div>
                             <PaymentProduct
                               order={entry.order}
-                              description={entry.type === "charge" ? `Shipment · ${entry.order.request_no}` : `Linked order · ${entry.order.request_no}`}
+                              description={entry.type === "charge" ? `${entry.category === "Production quotation" ? "Quotation" : "Shipment"} · ${entry.order.request_no}` : `Linked order · ${entry.order.request_no}`}
                             />
                           </td>
                           <td data-label="Debit · Charges" style={{ padding: "13px 16px", textAlign: "right", whiteSpace: "nowrap", color: entry.type === "charge" ? "#b91c1c" : "#94a3b8", fontWeight: entry.type === "charge" ? 750 : 500 }}>
