@@ -54,6 +54,7 @@ export default function ManufacturingServicePortal({ section, data, load, error,
   const [shippingForm, setShippingForm] = useState({ recipient_name: "", shipping_address: "", item_description: "", quantity: "1" });
   const imagePreviewUrl = useMemo(() => orderImage ? URL.createObjectURL(orderImage) : "", [orderImage]);
   const [paymentForm, setPaymentForm] = useState({ amount: "", note: "" });
+  const [ledgerDateMode, setLedgerDateMode] = useState("added");
   const [paymentProof, setPaymentProof] = useState(null);
 
   const orders = Array.isArray(data?.manufacturing_orders) ? data.manufacturing_orders : emptyOrders;
@@ -92,8 +93,8 @@ export default function ManufacturingServicePortal({ section, data, load, error,
   const advanceCredit = Number(data?.stats?.advance_credit || 0);
   const netAccountBalance = totalDue - advanceCredit;
   const billingActivity = useMemo(() => buildServicePaymentLedger({
-    orders, payments, shippingRequests, fulfillmentOrders: data?.orders, products, currency,
-  }), [orders, payments, shippingRequests, data?.orders, products, currency]);
+    orders, payments, shippingRequests, fulfillmentOrders: data?.orders, products, currency, dateMode: ledgerDateMode,
+  }), [orders, payments, shippingRequests, data?.orders, products, currency, ledgerDateMode]);
   const ledgerBalance = billingActivity[0]?.balance || 0;
   const ledgerBalanceMismatch = Math.abs(ledgerBalance - netAccountBalance) > 0.011;
   const activeTab = section === "billing" ? "payments" : section === "manufacturing" ? "orders" : section === "shipping" ? "shipping" : section === "account" ? "account" : "dashboard";
@@ -320,13 +321,20 @@ export default function ManufacturingServicePortal({ section, data, load, error,
             <div><span>In review</span><strong>{formatMoney(pendingPayments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0), currency)}</strong></div>
             <div className={netAccountBalance < 0 ? "is-credit" : netAccountBalance > 0 ? "is-due" : ""}><span>{netAccountBalance < 0 ? "Advance credit" : "Balance due"}</span><strong>{formatMoney(Math.abs(netAccountBalance), currency)}</strong></div>
           </div>
-          <div className="msp-section-heading msp-payment-heading"><h2>Payment activity</h2></div>
+          <div className="msp-section-heading msp-payment-heading msp-payment-ledger-heading">
+            <h2>Payment activity</h2>
+            <div className="msp-ledger-date-toggle" role="group" aria-label="Payment ledger date arrangement">
+              <button aria-pressed={ledgerDateMode === "added"} className={ledgerDateMode === "added" ? "is-active" : ""} onClick={() => setLedgerDateMode("added")} type="button">Date added</button>
+              <button aria-pressed={ledgerDateMode === "order"} className={ledgerDateMode === "order" ? "is-active" : ""} onClick={() => setLedgerDateMode("order")} type="button">Order date</button>
+            </div>
+          </div>
+          <p className="msp-ledger-date-help">{ledgerDateMode === "added" ? "Showing when charges were added or updated by the company, and when payments were recorded." : "Showing the original order or shipment request date. Payment entries retain their payment date."}</p>
           {billingActivity.length ? <>
             {ledgerBalanceMismatch && <p className="msp-ledger-warning" role="status">The visible ledger does not match the reported account balance. Please contact the company to reconcile it.</p>}
             <div className="msp-ledger-scroll" role="region" aria-label="Payment ledger" tabIndex={0}>
               <table className="msp-ledger-table">
                 <colgroup><col className="msp-ledger-date-col" /><col /><col className="msp-ledger-type-col" /><col className="msp-ledger-money-col" /><col className="msp-ledger-money-col" /><col className="msp-ledger-money-col" /></colgroup>
-                <thead><tr><th scope="col">Date</th><th scope="col">Product / Reference</th><th scope="col">Type</th><th scope="col" className="msp-ledger-number">Debit</th><th scope="col" className="msp-ledger-number">Credit</th><th scope="col" className="msp-ledger-number">Balance</th></tr></thead>
+                <thead><tr><th scope="col">{ledgerDateMode === "added" ? "Date added" : "Order date"}</th><th scope="col">Product / Reference</th><th scope="col">Type</th><th scope="col" className="msp-ledger-number">Debit</th><th scope="col" className="msp-ledger-number">Credit</th><th scope="col" className="msp-ledger-number">Balance</th></tr></thead>
                 <tbody>{billingActivity.map((activity) => {
                   const { order } = activity;
                   const isPayment = activity.activityType === "payment";
