@@ -1306,6 +1306,9 @@ def migrate_database():
             connection.execute(text("ALTER TABLE service_taker_manufacturing_orders ADD COLUMN IF NOT EXISTS shipping_cost FLOAT NOT NULL DEFAULT 0"))
             connection.execute(text("ALTER TABLE service_taker_manufacturing_orders ADD COLUMN IF NOT EXISTS shipping_service VARCHAR"))
             connection.execute(text("ALTER TABLE service_taker_manufacturing_orders ADD COLUMN IF NOT EXISTS shipping_internal_note TEXT"))
+            connection.execute(text("ALTER TABLE service_taker_manufacturing_orders ADD COLUMN IF NOT EXISTS quote_costs_updated_at TIMESTAMP"))
+            connection.execute(text("ALTER TABLE service_taker_manufacturing_orders ADD COLUMN IF NOT EXISTS shipping_costs_updated_at TIMESTAMP"))
+            connection.execute(text("ALTER TABLE service_taker_shipping_requests ADD COLUMN IF NOT EXISTS charges_added_at TIMESTAMP"))
             connection.execute(text("ALTER TABLE service_taker_shipping_requests ADD COLUMN IF NOT EXISTS shipping_service VARCHAR"))
             connection.execute(text("ALTER TABLE service_taker_shipping_requests ADD COLUMN IF NOT EXISTS internal_note TEXT"))
             connection.execute(text("CREATE INDEX IF NOT EXISTS ix_service_taker_manufacturing_product_id ON service_taker_manufacturing_orders(product_id)"))
@@ -2384,10 +2387,12 @@ def migrate_database():
                 "shipping_cost": "FLOAT NOT NULL DEFAULT 0",
                 "shipping_service": "VARCHAR",
                 "shipping_internal_note": "TEXT",
+                "quote_costs_updated_at": "DATETIME",
+                "shipping_costs_updated_at": "DATETIME",
             }
             shipping_request_columns = [row[1] for row in connection.execute(text("PRAGMA table_info(service_taker_shipping_requests)"))]
             if shipping_request_columns:
-                for column_name, column_def in {"shipping_service": "VARCHAR", "internal_note": "TEXT"}.items():
+                for column_name, column_def in {"shipping_service": "VARCHAR", "internal_note": "TEXT", "charges_added_at": "DATETIME"}.items():
                     if column_name not in shipping_request_columns:
                         connection.execute(text(f"ALTER TABLE service_taker_shipping_requests ADD COLUMN {column_name} {column_def}"))
             for column_name, column_def in manufacturing_order_media_columns.items():
