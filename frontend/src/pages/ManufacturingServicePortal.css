@@ -707,3 +707,60 @@
   .msp-ledger-money-col { width: 125px; }
   .msp-ledger-table th, .msp-ledger-table td { padding: 10px; }
 }
+
+
+/* Explicit date arrangement control on the actual customer Payments screen. */
+.msp-payment-ledger-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.msp-ledger-date-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid #d8dfeb;
+  border-radius: 9px;
+  background: #f5f7fb;
+}
+.msp-ledger-date-toggle button {
+  min-height: 34px;
+  padding: 7px 12px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: #53627a;
+  font-size: 12px;
+  font-weight: 750;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.msp-ledger-date-toggle button.is-active {
+  border-color: #465fb5;
+  background: #465fb5;
+  color: #fff;
+}
+.msp-ledger-date-help {
+  margin: -5px 0 12px;
+  color: #718096;
+  font-size: 12px;
+  line-height: 1.45;
+}
+@media (max-width: 600px) {
+  .msp-payment-ledger-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .msp-ledger-date-toggle {
+    width: 100%;
+  }
+  .msp-ledger-date-toggle button {
+    flex: 1 1 50%;
+  }
+  .msp-ledger-date-help {
+    font-size: 11px;
+  }
+}
