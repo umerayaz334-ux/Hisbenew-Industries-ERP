@@ -1,0 +1,10 @@
+Options -Indexes
+DirectoryIndex index.html
+RewriteEngine On
+RewriteBase /v3/
+RewriteRule ^index\.html$ - [L]
+RewriteRule ^assets/ - [L]
+RewriteRule ^downloads/ - [L]
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule . /v3/index.html [L]

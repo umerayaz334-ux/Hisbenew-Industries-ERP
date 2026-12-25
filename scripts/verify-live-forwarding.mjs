@@ -15,14 +15,14 @@ const modules = {};
 for (const name of ['Orders', 'Shipping', 'Settings', 'ForwardOrderButton', 'WorkerForwarding']) {
   const file = script.match(new RegExp(`(?:^|[^A-Za-z0-9_])(${name}-[A-Za-z0-9_-]+\\.js)`))?.[1];
   if (!file) throw new Error(`Live ${name} module missing`);
-  modules[name] = await fetchText(new URL(`assets/${file}`, base));
+  modules[name] = await fetchText(new URL(`/v3/assets/${file}`, base));
 }
 if (!modules.Orders.includes('ForwardOrderButton-') || !modules.Shipping.includes('ForwardOrderButton-') ||
     !modules.ForwardOrderButton.includes('Connected company') || !modules.ForwardOrderButton.includes('/order-forwarding/orders/') ||
     !modules.WorkerForwarding.includes('Save default worker') || !modules.Settings.includes('Order forwarding')) {
   throw new Error('Live portal is not serving the order/dispatch forwarding popup and settings');
 }
-const release = JSON.parse(await fetchText(`${base}downloads/release.json?release-check=${Date.now()}`));
+const release = JSON.parse(await fetchText(new URL('/v3/downloads/release.json?release-check=' + Date.now(), base)));
 if (release.build !== expected.build || release.defaultFile !== expected.defaultFile ||
     release.assets[0].sha256 !== expected.assets[0].sha256) {
   throw new Error('Live APK download manifest does not match the verified release');
@@ -32,3 +32,12 @@ for (const route of ['/order-forwarding/settings', '/order-forwarding/connection
   if (!api.paths[route]) throw new Error(`Live API missing ${route}`);
 }
 console.log(`Live forwarding controls, API and Android ${release.version} (${release.build}) download verified.`);
+const visitorSite = await fetchText('https://hisbenew.com/');
+if (!visitorSite.includes('WHOLESALE') || !visitorSite.includes('OEM') || !visitorSite.includes('INDUSTRIES')) {
+  throw new Error('Live Hisbenew public visitor site is missing.');
+}
+const preservedErp = await fetchText('https://hisbenew.com/v3/');
+if (!preservedErp.includes('/v3/assets/')) {
+  throw new Error('Existing ERP was not preserved at /v3.');
+}
+console.log('Public visitor site and preserved ERP at /v3 verified.');

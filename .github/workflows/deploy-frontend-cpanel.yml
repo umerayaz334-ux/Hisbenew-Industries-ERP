@@ -5,6 +5,8 @@ on:
     branches: [codex/cross-tenant-order-forwarding-20261028]
     paths:
       - 'frontend/**'
+      - 'site-public/**'
+      - 'scripts/package-public-website.mjs'
       - 'scripts/verify-live-forwarding.mjs'
       - '.github/workflows/deploy-frontend-cpanel.yml'
   workflow_dispatch:
@@ -47,7 +49,10 @@ jobs:
 
       - name: Build frontend
         working-directory: frontend
-        run: npm run build
+        run: npm run build -- --base=/v3/ --outDir=dist-v3
+
+      - name: Package public website and preserve ERP at /v3
+        run: node scripts/package-public-website.mjs
 
       - name: Check deployment host routing
         env:
@@ -76,7 +81,9 @@ jobs:
 
       - name: Verify live frontend
         run: |
+          curl --fail --silent --show-error --retry 5 --retry-delay 10 https://hisbenew.com/
           curl --fail --silent --show-error --retry 5 --retry-delay 10 https://app.hisbenew.com/
+          curl --fail --silent --show-error --retry 5 --retry-delay 10 https://hisbenew.com/v3/
           curl --fail --silent --show-error --retry 5 --retry-delay 10 -I https://app.hisbenew.com/login
           curl --fail --silent --show-error --retry 5 --retry-delay 10 -I https://app.hisbenew.com/downloads/hisbenew-factory-erp.apk
 

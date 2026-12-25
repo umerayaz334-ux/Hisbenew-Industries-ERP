@@ -1,0 +1,15 @@
+Options -Indexes
+DirectoryIndex index.html
+RewriteEngine On
+
+# Keep the existing ERP reachable on its app hostname while preserving it at /v3.
+RewriteCond %{HTTP_HOST} ^app\.hisbenew\.com$ [NC]
+RewriteCond %{REQUEST_URI} !^/v3(?:/|$) [NC]
+RewriteRule ^(.*)$ /v3/$1 [L]
+
+RewriteRule ^site\.css$ - [L]
+RewriteRule ^site\.js$ - [L]
+RewriteRule ^index\.html$ - [L]
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^ index.html [L]
