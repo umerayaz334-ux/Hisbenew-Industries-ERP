@@ -28,7 +28,7 @@ if (release.build !== expected.build || release.defaultFile !== expected.default
   throw new Error('Live APK download manifest does not match the verified release');
 }
 const api = JSON.parse(await fetchText('https://api.hisbenew.com/openapi.json'));
-for (const route of ['/order-forwarding/settings', '/order-forwarding/connections', '/order-forwarding/orders/{order_id}', '/order-forwarding/workers/{worker_id}/code']) {
+for (const route of ['/order-forwarding/settings', '/order-forwarding/connections', '/order-forwarding/orders/{order_id}', '/order-forwarding/workers/{worker_id}/code', '/access-requests/verify-email']) {
   if (!api.paths[route]) throw new Error(`Live API missing ${route}`);
 }
 console.log(`Live forwarding controls, API and Android ${release.version} (${release.build}) download verified.`);
@@ -37,12 +37,12 @@ if (!visitorSite.includes('WHOLESALE') || !visitorSite.includes('OEM') || !visit
   throw new Error('Live Hisbenew public visitor site is missing.');
 }
 const visitorScript = await fetchText('https://hisbenew.com/site.js');
-for (const route of ['/collections', '/manufacturing', '/process', '/about', '/contact', '/request-quote', '/create-account', '/privacy']) {
+for (const route of ['/collections', '/manufacturing', '/process', '/about', '/contact', '/request-quote', '/create-account', '/verify-email', '/privacy']) {
   if (!visitorScript.includes(route)) throw new Error(`Public visitor page missing: ${route}`);
   await fetchText(`https://hisbenew.com${route}`);
 }
-if (!visitorScript.includes('/public-live-chat') || !visitorScript.includes('/website-products') || !visitorScript.includes('mountChatWidget') || !visitorScript.includes('featured_product_ids') || !visitorScript.includes('product-slider-track')) {
-  throw new Error('Live ERP product catalog or chat widget integration is missing.');
+if (!visitorScript.includes('/public-live-chat') || !visitorScript.includes('/website-products') || !visitorScript.includes('mountChatWidget') || !visitorScript.includes('featured_product_ids') || !visitorScript.includes('product-slider-track') || !visitorScript.includes('/access-requests/verify-email')) {
+  throw new Error('Live ERP catalog, chat widget or buyer email verification integration is missing.');
 }
 await fetchText('https://hisbenew.com/craftsmanship-forge.webp');
 const legacyLogin = await fetch('https://hisbenew.com/login', { signal: AbortSignal.timeout(30000) });
