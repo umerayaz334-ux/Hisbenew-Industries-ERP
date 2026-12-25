@@ -20,6 +20,10 @@ RewriteCond %{HTTP_HOST} ^app\.hisbenew\.com$ [NC]
 RewriteCond %{REQUEST_URI} !^/v3(?:/|$) [NC]
 RewriteRule ^(.*)$ /v3/$1 [L]
 
+# Preserve direct ERP bookmarks on the apex host after moving the app to /v3.
+RewriteCond %{HTTP_HOST} ^(?:www\.)?hisbenew\.com$ [NC]
+RewriteRule ^(login|portal|app|dashboard|catalog|orders|quotes|shipments|shipping|payments|settings|inventory)(?:/(.*))?$ /v3/$1/$2 [R=302,L,NE]
+
 RewriteRule ^site\.css$ - [L]
 RewriteRule ^site\.js$ - [L]
 RewriteRule ^index\.html$ - [L]
