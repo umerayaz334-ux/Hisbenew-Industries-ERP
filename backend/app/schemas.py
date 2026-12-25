@@ -319,6 +319,11 @@ class PublicAccessRequestCreate(BaseModel):
     message: str | None = Field(default=None, max_length=800)
 
 
+class PublicAccessEmailVerification(BaseModel):
+    request_id: int = Field(gt=0)
+    token: str = Field(min_length=24, max_length=128)
+
+
 class PublicAccessRequestReview(BaseModel):
     name: str | None = Field(default=None, max_length=120)
     username: str | None = Field(default=None, max_length=80)
@@ -346,6 +351,7 @@ class PublicAccessRequestOut(BaseModel):
     full_name: str
     preferred_username: str | None = None
     work_email: str | None = None
+    email_verified_at: datetime | None = None
     phone: str | None = None
     requested_workspace: str | None = None
     suggested_role: str | None = None

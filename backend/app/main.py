@@ -13,6 +13,8 @@ import asyncio
 import calendar
 import contextlib
 import csv
+import hashlib
+import hmac
 from email.message import EmailMessage
 from email.utils import formataddr, formatdate, make_msgid
 from html import escape as html_escape
@@ -22,6 +24,7 @@ import math
 import os
 import re
 import shutil
+import secrets
 import sqlite3
 import smtplib
 import ssl
@@ -121,7 +124,7 @@ from .schemas import (
     CustomerCreate, CustomerOut,
     UserCreate, UserUpdate, UserPinReset, UserOut, LoginRequest, LoginResponse, UserProfileUpdate,
     RoleRequestCreate, RoleRequestUpdate, RoleRequestOut,
-    PublicAccessRequestCreate, PublicAccessRequestReview, PublicAccessRequestUpdate, PublicAccessRequestOut,
+    PublicAccessRequestCreate, PublicAccessEmailVerification, PublicAccessRequestReview, PublicAccessRequestUpdate, PublicAccessRequestOut,
     InternalMessageCreate, InternalMessageOut, InternalMessageUserOut, InternalMessageContactRequestCreate, InternalMessageContactRequestReview, InternalMessageContactRequestOut, InternalMessageContactSearchOut,
     InternalCallCreate, InternalCallAction, InternalCallOut,
     InternalCallSignalCreate, InternalCallSignalOut,
@@ -1176,6 +1179,7 @@ def public_access_request_response(access_request: PublicAccessRequest, db: Sess
         "full_name": access_request.full_name,
         "preferred_username": access_request.preferred_username,
         "work_email": access_request.work_email,
+        "email_verified_at": access_request.email_verified_at,
         "phone": access_request.phone,
         "requested_workspace": access_request.requested_workspace,
         "suggested_role": suggested_role_for_public_request(access_request.requested_workspace),
@@ -4865,6 +4869,7 @@ def create_public_access_request(
     if not clean_email and not clean_phone:
         raise HTTPException(status_code=400, detail="Add an email or phone number.")
 
+    verification_token = secrets.token_urlsafe(32) if clean_email else None
     access_request = PublicAccessRequest(
         tenant_id=tenant.id,
         full_name=clean_name,
@@ -4873,12 +4878,71 @@ def create_public_access_request(
         phone=clean_phone,
         requested_workspace=clean_workspace,
         message=clean_message,
-        status="Pending",
+        email_verification_token_hash=(hashlib.sha256(verification_token.encode("utf-8")).hexdigest() if verification_token else None),
+        email_verification_expires_at=(datetime.utcnow() + timedelta(hours=24) if verification_token else None),
+        status="Pending email verification" if verification_token else "Pending",
     )
     db.add(access_request)
     db.commit()
     db.refresh(access_request)
+    if verification_token and clean_email:
+        verify_url = f"https://hisbenew.com/verify-email?request_id={access_request.id}&token={verification_token}"
+        subject = "Verify your email for Hisbenew buyer access"
+        text_body = (
+            f"Hello {clean_name},\n\n"
+            "Please verify this email address to continue your Hisbenew buyer access request. "
+            "This link expires in 24 hours.\n\n"
+            f"Verify your email: {verify_url}\n\n"
+            "After verification, the Hisbenew team will review your buyer access request.\n"
+        )
+        html_body = (
+            f"<p>Hello {html_escape(clean_name)},</p>"
+            "<p>Please verify this email address to continue your Hisbenew buyer access request. "
+            "This link expires in 24 hours.</p>"
+            f"<p><a href=\"{html_escape(verify_url, quote=True)}\">Verify your email</a></p>"
+            "<p>After verification, the Hisbenew team will review your buyer access request.</p>"
+        )
+        try:
+            send_email_message(
+                {**load_email_settings(tenant.id), "cc": "", "bcc": ""},
+                [clean_email], subject, text_body, html_body,
+            )
+        except Exception as exc:
+            db.rollback()
+            raise HTTPException(
+                status_code=503,
+                detail="Your request was saved, but we could not send the verification email. Please contact Hisbenew support.",
+            ) from exc
     return public_access_request_response(access_request, db)
+
+
+@app.post("/access-requests/verify-email")
+def verify_public_access_request_email(
+    payload: PublicAccessEmailVerification,
+    db: Session = Depends(get_db),
+):
+    access_request = db.query(PublicAccessRequest).filter(PublicAccessRequest.id == payload.request_id).first()
+    if not access_request:
+        raise HTTPException(status_code=400, detail="This verification link is invalid or expired.")
+    if access_request.email_verified_at:
+        return {"status": "verified", "email_verified": True}
+    expires_at = access_request.email_verification_expires_at
+    expected_hash = access_request.email_verification_token_hash or ""
+    supplied_hash = hashlib.sha256(payload.token.encode("utf-8")).hexdigest()
+    if (
+        not access_request.work_email
+        or not expected_hash
+        or not expires_at
+        or expires_at < datetime.utcnow()
+        or not hmac.compare_digest(expected_hash, supplied_hash)
+    ):
+        raise HTTPException(status_code=400, detail="This verification link is invalid or expired.")
+    access_request.email_verified_at = datetime.utcnow()
+    access_request.email_verification_token_hash = None
+    access_request.email_verification_expires_at = None
+    access_request.status = "Pending"
+    db.commit()
+    return {"status": "verified", "email_verified": True}
 
 
 class PublicOrderCreatePayload(BaseModel):
@@ -5594,6 +5658,8 @@ def approve_public_access_request(
     access_request = query.filter(PublicAccessRequest.id == request_id).first()
     if not access_request:
         raise HTTPException(status_code=404, detail="Access request not found")
+    if access_request.email_verification_token_hash:
+        raise HTTPException(status_code=400, detail="The buyer must verify their email before this request can be approved.")
     if access_request.approved_user_id:
         raise HTTPException(status_code=400, detail="This request is already approved")
 

@@ -1281,6 +1281,9 @@ def migrate_database():
             connection.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS raw_pin VARCHAR"))
             connection.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS customer_privacy_settings TEXT"))
             connection.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS session_expiry_minutes INTEGER DEFAULT 0"))
+            connection.execute(text("ALTER TABLE public_access_requests ADD COLUMN IF NOT EXISTS email_verification_token_hash VARCHAR"))
+            connection.execute(text("ALTER TABLE public_access_requests ADD COLUMN IF NOT EXISTS email_verification_expires_at TIMESTAMP"))
+            connection.execute(text("ALTER TABLE public_access_requests ADD COLUMN IF NOT EXISTS email_verified_at TIMESTAMP"))
             connection.execute(text("ALTER TABLE orders ADD COLUMN IF NOT EXISTS label_file_url VARCHAR"))
             connection.execute(text("ALTER TABLE orders ADD COLUMN IF NOT EXISTS label_file_name VARCHAR"))
             connection.execute(text("ALTER TABLE internal_messages ADD COLUMN IF NOT EXISTS attachment_url TEXT"))
@@ -1626,6 +1629,9 @@ def migrate_database():
                     full_name VARCHAR NOT NULL,
                     preferred_username VARCHAR,
                     work_email VARCHAR,
+                    email_verification_token_hash VARCHAR,
+                    email_verification_expires_at DATETIME,
+                    email_verified_at DATETIME,
                     phone VARCHAR,
                     requested_workspace VARCHAR,
                     message TEXT,
@@ -1644,6 +1650,14 @@ def migrate_database():
                 "CREATE INDEX IF NOT EXISTS ix_public_access_requests_status "
                 "ON public_access_requests(status, created_at)"
             ))
+            public_access_request_columns = sqlite_table_columns(connection, "public_access_requests")
+            for column_name, column_def in (
+                ("email_verification_token_hash", "VARCHAR"),
+                ("email_verification_expires_at", "DATETIME"),
+                ("email_verified_at", "DATETIME"),
+            ):
+                if column_name not in public_access_request_columns:
+                    connection.execute(text(f"ALTER TABLE public_access_requests ADD COLUMN {column_name} {column_def}"))
             connection.commit()
             print("Created public_access_requests table (or already exists)")
         except Exception as e:
