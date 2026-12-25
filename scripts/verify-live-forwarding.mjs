@@ -33,11 +33,16 @@ for (const route of ['/order-forwarding/settings', '/order-forwarding/connection
 }
 console.log(`Live forwarding controls, API and Android ${release.version} (${release.build}) download verified.`);
 const visitorSite = await fetchText('https://hisbenew.com/');
-if (!visitorSite.includes('WHOLESALE') || !visitorSite.includes('OEM') || !visitorSite.includes('INDUSTRIES')) {
+if (!visitorSite.includes('WHOLESALE') || !visitorSite.includes('OEM') || !visitorSite.includes('INDUSTRIES') || !visitorSite.includes('/site.js')) {
   throw new Error('Live Hisbenew public visitor site is missing.');
+}
+const visitorScript = await fetchText('https://hisbenew.com/site.js');
+for (const route of ['/collections', '/manufacturing', '/process', '/about', '/contact', '/request-quote', '/create-account', '/privacy']) {
+  if (!visitorScript.includes(route)) throw new Error(`Public visitor page missing: ${route}`);
+  await fetchText(`https://hisbenew.com${route}`);
 }
 const preservedErp = await fetchText('https://hisbenew.com/v3/');
 if (!preservedErp.includes('/v3/assets/')) {
   throw new Error('Existing ERP was not preserved at /v3.');
 }
-console.log('Public visitor site and preserved ERP at /v3 verified.');
+console.log('Public visitor pages and preserved ERP at /v3 verified.');

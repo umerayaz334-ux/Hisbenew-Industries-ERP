@@ -15,4 +15,11 @@ await rm(path.join(output, 'v3.htaccess'));
 await mkdir(path.join(output, 'v3'), { recursive: true });
 await cp(appBuild, path.join(output, 'v3'), { recursive: true });
 await writeFile(path.join(output, 'v3', '.htaccess'), await readFile(path.join(publicSource, 'v3.htaccess')));
+const downloadsRules = path.join(output, 'v3', 'downloads', '.htaccess');
+try {
+  const rules = await readFile(downloadsRules, 'utf8');
+  await writeFile(downloadsRules, rules.replaceAll(' /downloads/', ' /v3/downloads/'));
+} catch (error) {
+  if (error?.code !== 'ENOENT') throw error;
+}
 console.log('Packaged the new public homepage and the ERP at /v3.');
