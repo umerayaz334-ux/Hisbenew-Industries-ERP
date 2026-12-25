@@ -38,6 +38,7 @@
   }
   async function loadHomeCatalog() {
     const box = document.querySelector('[data-home-catalog]'); if (!box) return;
+    const sliderControls = document.querySelector('.slider-controls'); if (sliderControls) sliderControls.hidden = true;
     try {
       const [all, settingsResponse] = await Promise.all([fetchPublicProducts(), fetch(`${API}/website-settings`, { headers: { Accept: 'application/json' } })]);
       const settings = settingsResponse.ok ? await settingsResponse.json() : {};
@@ -47,7 +48,14 @@
       featured = featured.slice(0, Math.max(3, Math.min(Number(settings.featured_limit) || 6, 6)));
       if (!featured.length) { box.innerHTML = '<p class="form-note">Our team is preparing this selection. Ask us for the current wholesale catalog.</p>'; return; }
       box.innerHTML = productGrid(featured, 'Featured product');
-    } catch { box.innerHTML = '<div class="catalog-fallback"><span>THE HISBENEW COLLECTION</span><p>We’re refreshing the live product selection. Request the current range from our team.</p><a class="under-link" href="/request-quote">Request product details <span>↗</span></a></div>'; }
+      const track = box.querySelector('.product-grid'); track.classList.add('product-slider-track');
+      if (sliderControls) sliderControls.hidden = featured.length < 2;
+      const previous = document.querySelector('[data-slider-prev]'), next = document.querySelector('[data-slider-next]');
+      const refresh = () => { const end = track.scrollWidth - track.clientWidth - 3; if (sliderControls) sliderControls.hidden = end <= 0; if (previous) previous.disabled = track.scrollLeft <= 3; if (next) next.disabled = end <= 0 || track.scrollLeft >= end; };
+      previous?.addEventListener('click', () => track.scrollBy({ left: -Math.max(track.clientWidth * .82, 280), behavior: 'smooth' }));
+      next?.addEventListener('click', () => track.scrollBy({ left: Math.max(track.clientWidth * .82, 280), behavior: 'smooth' }));
+      track.addEventListener('scroll', refresh, { passive: true }); window.addEventListener('resize', refresh, { passive: true }); refresh();
+    } catch { if (sliderControls) sliderControls.hidden = true; box.innerHTML = '<div class="catalog-fallback"><span>THE HISBENEW COLLECTION</span><p>We’re refreshing the live product selection. Request the current range from our team.</p><a class="under-link" href="/request-quote">Request product details <span>↗</span></a></div>'; }
   }
   function bind() {
     const toggle = document.querySelector('.nav-toggle'), nav = document.querySelector('.main-nav');

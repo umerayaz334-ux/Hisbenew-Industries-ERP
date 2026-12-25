@@ -41,12 +41,12 @@ for (const route of ['/collections', '/manufacturing', '/process', '/about', '/c
   if (!visitorScript.includes(route)) throw new Error(`Public visitor page missing: ${route}`);
   await fetchText(`https://hisbenew.com${route}`);
 }
-if (!visitorScript.includes('/public-live-chat') || !visitorScript.includes('/website-products') || !visitorScript.includes('mountChatWidget') || !visitorScript.includes('featured_product_ids')) {
+if (!visitorScript.includes('/public-live-chat') || !visitorScript.includes('/website-products') || !visitorScript.includes('mountChatWidget') || !visitorScript.includes('featured_product_ids') || !visitorScript.includes('product-slider-track')) {
   throw new Error('Live ERP product catalog or chat widget integration is missing.');
 }
 await fetchText('https://hisbenew.com/craftsmanship-forge.webp');
-const legacyLogin = await fetch('https://hisbenew.com/login', { redirect: 'manual', signal: AbortSignal.timeout(30000) });
-if (![301, 302, 307, 308].includes(legacyLogin.status) || !legacyLogin.headers.get('location')?.includes('/v3/login')) {
+const legacyLogin = await fetch('https://hisbenew.com/login', { signal: AbortSignal.timeout(30000) });
+if (!legacyLogin.ok || !new URL(legacyLogin.url).pathname.startsWith('/v3/login')) {
   throw new Error('Legacy login URL does not forward to the preserved ERP under /v3.');
 }
 const preservedErp = await fetchText('https://hisbenew.com/v3/');
