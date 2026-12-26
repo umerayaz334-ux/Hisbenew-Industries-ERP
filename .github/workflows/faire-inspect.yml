@@ -12,11 +12,21 @@ jobs:
         run: |
           Set-Location C:\HisbenewERP\backend
           @'
-          import sqlite3, openpyxl
-          db = sqlite3.connect('file:hisbenew_industries.db?mode=ro',uri=True)
-          print('CHECK version',openpyxl.__version__)
-          print('CHECK indexes',list(db.execute("select name, group_concat(c.name) from (select name as idx from pragma_index_list('products') where [unique]=1) i join pragma_index_info(i.idx) c group by idx".replace('select name,','select idx,'))))
-          print('CHECK ownership',list(db.execute("select count(*) from products where tenant_id is null")))
-          print('CHECK activity',list(db.execute("select created_at,tenant_id from activity_logs where request_path='/products/import-faire' order by id desc limit 5")))
-          print('CHECK tenant',list(db.execute("select t.id,count(p.id) from tenants t left join products p on t.id=p.tenant_id where lower(t.slug) like '%umer%' or lower(t.name) like '%umer%' group by t.id")))
+          import sqlite3,pathlib,hashlib,collections
+          db=sqlite3.connect('file:hisbenew_industries.db?mode=ro',uri=True)
+          q=db.execute
+          snap=sorted(pathlib.Path('C:/HisbenewERP/deployment-backups').glob('20261226T0637*/*-hisbenew_industries.db'))[-1]
+          q('attach database ? as old',(snap.as_uri()+'?mode=ro',))
+          print('CHECK snapshot',snap.parent.name)
+          print('CHECK tenant',list(q("select id,slug from tenants where id=6")))
+          print('CHECK imports',list(q("select tenant_id,count(*) from activity_logs where request_path='/products/import-faire' and created_at>'2026-12-26 06:37' group by tenant_id")))
+          fields='name category options cost_price selling_price unit_weight_kg image_url notes'.split()
+          diff=' or '.join('a.'+x+' is not b.'+x for x in fields)
+          join=' from products a left join old.products b on a.id=b.id '
+          rows=list(q('select a.tenant_id,a.article_no,b.id '+join+'where b.id is null or '+diff))
+          print('CHECK groups',collections.Counter((t,i is None) for t,s,i in rows))
+          print('CHECK digest',hashlib.sha256('\n'.join(sorted(s.casefold() for t,s,i in rows)).encode()).hexdigest())
+          print('CHECK stocks',list(q("select tenant_id,count(*),min(created_at),max(created_at) from stock_movements where product_id in (select id from products where tenant_id is null) group by tenant_id")))
+          print('CHECK old',list(q("select count(*) from old.products where tenant_id is null or tenant_id=6")))
+          print('CHECK target',list(q("select count(*) from products where tenant_id=6")))
           '@ | & .\.venv\Scripts\python.exe -B -
