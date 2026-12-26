@@ -1,0 +1,22 @@
+name: Inspect Faire import
+on:
+  push:
+    branches: [codex/cross-tenant-order-forwarding-20261028]
+    paths: ['.github/workflows/faire-inspect.yml']
+permissions: {}
+jobs:
+  inspect:
+    runs-on: self-hosted
+    steps:
+      - shell: powershell
+        run: |
+          Set-Location C:\HisbenewERP\backend
+          @'
+          import sqlite3, openpyxl
+          db = sqlite3.connect('file:hisbenew_industries.db?mode=ro',uri=True)
+          print('CHECK version',openpyxl.__version__)
+          print('CHECK indexes',list(db.execute("select name, group_concat(c.name) from (select name as idx from pragma_index_list('products') where [unique]=1) i join pragma_index_info(i.idx) c group by idx".replace('select name,','select idx,'))))
+          print('CHECK ownership',list(db.execute("select count(*) from products where tenant_id is null")))
+          print('CHECK activity',list(db.execute("select created_at,tenant_id from activity_logs where request_path='/products/import-faire' order by id desc limit 5")))
+          print('CHECK tenant',list(db.execute("select t.id,count(p.id) from tenants t left join products p on t.id=p.tenant_id where lower(t.slug) like '%umer%' or lower(t.name) like '%umer%' group by t.id")))
+          '@ | & .\.venv\Scripts\python.exe -B -
