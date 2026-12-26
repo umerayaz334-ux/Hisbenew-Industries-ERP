@@ -1,0 +1,41 @@
+name: VPS disk space report
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    runs-on: self-hosted
+    timeout-minutes: 15
+    steps:
+      - name: Report disk usage without changing files
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $disk = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='C:'"
+          if (-not $disk) { throw 'The C: drive was not found on the ERP VPS.' }
+          Write-Output "VPS_DISK free_gb=$([math]::Round($disk.FreeSpace / 1GB, 2)) size_gb=$([math]::Round($disk.Size / 1GB, 2))"
+
+          $targets = @(
+            'C:\HisbenewERP',
+            'C:\actions-runner\hisbenew-vps',
+            'C:\Windows\Temp',
+            'C:\Windows\SoftwareDistribution\Download',
+            'C:\Users\Administrator\AppData\Local\Temp'
+          )
+          foreach ($path in $targets) {
+            if (-not (Test-Path -LiteralPath $path)) { continue }
+            $bytes = (Get-ChildItem -LiteralPath $path -File -Recurse -Force -ErrorAction SilentlyContinue | Measure-Object -Property Length -Sum).Sum
+            if (-not $bytes) { $bytes = 0 }
+            Write-Output "DISK_SCOPE path=$path size_gb=$([math]::Round($bytes / 1GB, 2))"
+            if ($path -in @('C:\HisbenewERP', 'C:\actions-runner\hisbenew-vps')) {
+              Get-ChildItem -LiteralPath $path -Directory -Force -ErrorAction SilentlyContinue | ForEach-Object {
+                $childBytes = (Get-ChildItem -LiteralPath $_.FullName -File -Recurse -Force -ErrorAction SilentlyContinue | Measure-Object -Property Length -Sum).Sum
+                if (-not $childBytes) { $childBytes = 0 }
+                Write-Output "DISK_CHILD parent=$path name=$($_.Name) size_gb=$([math]::Round($childBytes / 1GB, 2))"
+              }
+            }
+          }
