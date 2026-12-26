@@ -29,4 +29,11 @@ jobs:
           print('CHECK stocks',list(q("select tenant_id,count(*),min(created_at),max(created_at) from stock_movements where product_id in (select id from products where tenant_id is null) group by tenant_id")))
           print('CHECK old',list(q("select count(*) from old.products where tenant_id is null or tenant_id=6")))
           print('CHECK target',list(q("select count(*) from products where tenant_id=6")))
+          rows=[(t,s,i) for t,s,i in rows if t!=6]
+          print('CHECK filtered',hashlib.sha256('\n'.join(sorted(s.casefold() for t,s,i in rows)).encode()).hexdigest())
+          print('CHECK fields',[(x,q('select count(*) '+join+'where b.id is not null and a.'+x+' is not b.'+x).fetchone()[0]) for x in fields])
+          print('CHECK misc',list(q("select count(*) from products u join products p on lower(p.article_no)=lower(u.article_no) and u.id!=p.id where u.tenant_id=6")))
+          print('CHECK other',list(q("select request_method,count(*) from activity_logs where created_at>'2026-12-26 06:37:05' and request_path like '/products%' and request_path!='/products/import-faire' and tenant_id in (4,5) group by request_method")))
+          print('CHECK valid',list(q("select count(*) from stock_movements where tenant_id is null and source='Faire Catalog'")))
+          print('CHECK targetsku',list(q("select count(*) from products where tenant_id=6 and image_url like '%faire-%'")))
           '@ | & .\.venv\Scripts\python.exe -B -
