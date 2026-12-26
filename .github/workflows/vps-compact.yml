@@ -1,0 +1,38 @@
+name: VPS storage maintenance
+on:
+  push:
+    branches: [codex/cross-tenant-order-forwarding-20261028]
+    paths: ['.github/workflows/vps-compact.yml']
+permissions: {}
+jobs:
+  storage:
+    runs-on: self-hosted
+    timeout-minutes: 8
+    steps:
+      - shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          function Show-ServerResources {
+            $os=Get-CimInstance Win32_OperatingSystem
+            $drive=Get-PSDrive C
+            Write-Output "RESULT freeMB=$([math]::Round($drive.Free/1MB)) availableRAM=$([math]::Round($os.FreePhysicalMemory/1024)) totalRAM=$([math]::Round($os.TotalVisibleMemorySize/1024))"
+          }
+          Show-ServerResources
+          Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 6 | ForEach-Object { Write-Output "RESULT process=$($_.Name) MB=$([math]::Round($_.WorkingSet64/1MB))" }
+          Set-Location C:\HisbenewERP\backend
+          & .\.venv\Scripts\python.exe -B -c "import sqlite3;db=sqlite3.connect('file:hisbenew_industries.db?mode=ro',uri=True);print('RESULT products',db.execute('select count(*),count(distinct lower(article_no)) from products where tenant_id=6').fetchone())"
+          $root='C:\HisbenewERP\deployment-backups'
+          if ((Get-Item -LiteralPath $root).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Unexpected backup path' }
+          $count=0
+          foreach ($dir in (Get-ChildItem -LiteralPath $root -Directory)) {
+            if ($dir.Name -notmatch '^\d{8}T\d{12}Z$' -or ($dir.Attributes -band [IO.FileAttributes]::ReparsePoint)) { continue }
+            foreach ($file in (Get-ChildItem -LiteralPath $dir.FullName -File -Filter '*-hisbenew_industries.db')) {
+              if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint -or $file.Attributes -band [IO.FileAttributes]::Compressed) { continue }
+              $hash=(Get-FileHash -LiteralPath $file.FullName).Hash
+              & compact.exe /C /Q $file.FullName | Out-Null
+              if ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath $file.FullName).Hash -ne $hash) { throw 'Backup compression failed' }
+              $count++
+            }
+          }
+          Write-Output "RESULT compressed=$count"
+          Show-ServerResources
