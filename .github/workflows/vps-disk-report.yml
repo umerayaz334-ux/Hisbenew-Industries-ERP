@@ -2,6 +2,15 @@ name: VPS disk space report
 
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: Read disk usage or remove only old timestamped deployment rollback snapshots
+        required: true
+        type: choice
+        options:
+          - report
+          - prune-old-deployment-backups
+        default: report
 
 permissions:
   contents: read
@@ -51,4 +60,34 @@ jobs:
               if (-not $backupBytes) { $backupBytes = 0 }
               Write-Output "BACKUP_DIR name=$($_.Name) size_gb=$([math]::Round($backupBytes / 1GB, 2)) modified=$($_.LastWriteTime.ToString('yyyy-MM-dd'))"
             }
+          }
+
+          if ('${{ inputs.mode }}' -eq 'prune-old-deployment-backups') {
+            $expectedRoot = [IO.Path]::GetFullPath('C:\HisbenewERP\deployment-backups').TrimEnd('\')
+            if (-not (Test-Path -LiteralPath $expectedRoot -PathType Container)) { throw 'Expected deployment backup folder is missing.' }
+            $cutoff = [DateTime]::UtcNow.Date.AddDays(-30)
+            $oldSnapshots = @(
+              Get-ChildItem -LiteralPath $expectedRoot -Directory -Force -ErrorAction Stop |
+                Where-Object {
+                  if ($_.Name -notmatch '^\d{8}T\d{12}Z$') { return $false }
+                  $snapshotDate = [DateTime]::ParseExact($_.Name.Substring(0, 8), 'yyyyMMdd', [Globalization.CultureInfo]::InvariantCulture).ToUniversalTime()
+                  return $snapshotDate -lt $cutoff
+                } |
+                Sort-Object Name -Descending |
+                Select-Object -Skip 5
+            )
+            $freedBytes = [int64]0
+            foreach ($snapshot in $oldSnapshots) {
+              $fullPath = [IO.Path]::GetFullPath($snapshot.FullName)
+              if ($snapshot.Parent.FullName -ne $expectedRoot -or -not $fullPath.StartsWith($expectedRoot + '\', [StringComparison]::OrdinalIgnoreCase) -or $snapshot.Name -notmatch '^\d{8}T\d{12}Z$') {
+                throw "Refusing unexpected backup path: $fullPath"
+              }
+              $snapshotBytes = (Get-ChildItem -LiteralPath $fullPath -File -Recurse -Force -ErrorAction SilentlyContinue | Measure-Object -Property Length -Sum).Sum
+              if (-not $snapshotBytes) { $snapshotBytes = 0 }
+              Remove-Item -LiteralPath $fullPath -Recurse -Force -ErrorAction Stop
+              $freedBytes += [int64]$snapshotBytes
+              Write-Output "PRUNED_BACKUP name=$($snapshot.Name) size_mb=$([math]::Round($snapshotBytes / 1MB, 1))"
+            }
+            $diskAfter = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='C:'"
+            Write-Output "PRUNE_SUMMARY removed_count=$($oldSnapshots.Count) estimated_freed_gb=$([math]::Round($freedBytes / 1GB, 2)) free_gb_after=$([math]::Round($diskAfter.FreeSpace / 1GB, 2))"
           }
