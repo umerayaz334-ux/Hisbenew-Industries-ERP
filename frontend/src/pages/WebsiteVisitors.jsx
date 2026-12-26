@@ -255,18 +255,20 @@ function WebsiteVisitors() {
             {messages.map((m, index) => {
               const date = parseUtcLocal(m.created_at);
               const previous = parseUtcLocal(messages[index - 1]?.created_at);
-              const newMinute = date && (!previous || Math.floor(date.getTime() / 60000) !== Math.floor(previous.getTime() / 60000));
+              const newDay = date && date.toDateString() !== previous?.toDateString();
               return (
                 <Fragment key={m.id}>
-                  {newMinute && (
+                  {newDay && (
                     <time className="vi-stamp" dateTime={date.toISOString()} title={formatUtcLocal(m.created_at)}>
                       {date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
-                      {" · "}
-                      {date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}
                     </time>
                   )}
                   <article className={m.from_visitor ? "incoming" : "outgoing"} aria-label={m.from_visitor ? "Received" : "Sent"}>
-                    <p>{m.body}</p>
+                    <p>{m.body}{date && (
+                      <time className="vi-clock" dateTime={date.toISOString()} title={formatUtcLocal(m.created_at)}>
+                        {date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}
+                      </time>
+                    )}</p>
                   </article>
                 </Fragment>
               );

@@ -86,3 +86,7 @@
 .vi-timeline li:last-child{padding-bottom:0}
 .vi-timeline li:before{content:"";position:absolute;left:-19px;top:6px;width:8px;height:8px;border-radius:50%;background:var(--accent)}
 .vi-timeline small{display:block;margin-top:3px}
+
+.vi-log article p{display:flow-root}
+.vi-log .vi-clock{float:right;clear:both;margin:6px 0 -3px 12px;white-space:nowrap;font:11px/1.4 system-ui;color:#606e79;font-variant-numeric:tabular-nums}
+.vi-log .outgoing .vi-clock{color:#d0e5dd}
