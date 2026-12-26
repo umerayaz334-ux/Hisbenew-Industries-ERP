@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import api from "../api/api";
-import { formatUtcLocal } from "../utils/dateUtils";
+import { parseUtcLocal, formatUtcLocal } from "../utils/dateUtils";
 import "./WebsiteVisitors.css";
 
 const eventLabels = {
@@ -10,8 +10,21 @@ const eventLabels = {
   agent_reply: "Agent reply",
 };
 
-const sessionDisplayName = (session) =>
-  session?.visitor_name || session?.visitor_contact || "Website Visitor";
+const sessionDisplayName = s => {
+  const name = s.visitor_name?.trim();
+  return (name && name.toLowerCase() !== "website visitor" && name.toLowerCase() !== "visitor" ? name : s.visitor_contact) || "Visitor #" + s.session_id.slice(-4);
+};
+function stamp(value) {
+  const date = parseUtcLocal(value);
+  if (!date) return "";
+  return date.toDateString() === new Date().toDateString()
+    ? date.toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})
+    : date.toLocaleDateString([], {month:"short",day:"numeric"});
+}
+function Avatar({session}) {
+  const label = sessionDisplayName(session);
+  return <i aria-hidden="true" className={session.is_active ? "vi-online" : ""}>{label.startsWith("Visitor #") ? label.slice(-2) : label.slice(0,1).toUpperCase()}</i>;
+}
 
 const shortSessionId = (sessionId = "") => {
   const value = String(sessionId || "");
@@ -31,12 +44,14 @@ function WebsiteVisitors() {
   const [detail, setDetail] = useState(null);
   const [query, setQuery] = useState("");
   const [drafts, setDrafts] = useState({});
-  const [unreadOnly, setUnreadOnly] = useState(false);
+  const [filter, setFilter] = useState("Chats");
   const draft = drafts[selectedSessionId] || "";
   const setDraft = value => setDrafts(previous => ({ ...previous, [selectedSessionId]: value }));
   const currentSession = useRef(null);
   currentSession.current = selectedSessionId;
-  const visibleSessions = unreadOnly ? sessions.filter(item => item.unread_count > 0) : sessions;
+  const visibleSessions = sessions.filter(item =>
+    filter === "All visitors" || item.unread_count > 0 || (filter === "Chats" && (item.last_message_at || item.last_message_preview))
+  );
   const [loadingSessions, setLoadingSessions] = useState(true);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [sending, setSending] = useState(false);
@@ -156,96 +171,87 @@ function WebsiteVisitors() {
   const messages = Array.isArray(detail?.messages) ? detail.messages : [];
   const activities = Array.isArray(detail?.activities) ? detail.activities : [];
 
+  const [showInfo, setShowInfo] = useState(false);
+  useEffect(() => { if (!selectedSessionId) setShowInfo(false); }, [selectedSessionId]);
+  const openThread = id => {
+    if (selectedSessionId === id) return;
+    setDetail(null);
+    setShowInfo(false);
+    setSelectedSessionId(id);
+  };
+  const unread = sessions.filter(s => s.unread_count > 0).length;
   return (
-    <div className="website-visitors-page">
-      <header className="website-visitors-header">
-        <div>
-          <span className="website-visitors-kicker">Website</span>
-          <h1>Visitor inbox</h1>
-          <p>Reply directly to website visitors and review their product activity.</p>
-        </div>
-        <div className="website-visitors-stats" aria-label="Visitor stats">
-          <span><strong>{sessions.length}</strong> sessions</span>
-          <span><strong>{totals.active}</strong> active</span>
-          <span><strong>{totals.unread}</strong> unread</span>
-          <span><strong>{totals.carts}</strong> carts</span>
-        </div>
+    <div className="vi">
+      <header className="vi-title">
+        <h1>Visitor inbox</h1>
+        <span>{sessions.length} visitors</span>
+        <span>{totals.active} active</span>
+        <span>{totals.carts} cart additions</span>
       </header>
-
-      {error && <div className="website-visitors-alert">{error}</div>}
-
-      <section className="website-visitors-shell">
-        <aside className="website-visitors-list-panel">
-          <div className="website-visitors-search">
-            <input
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search visitor, IP, country, page, product"
-              type="search"
-              value={query}
-            />
+      {error && <div role="alert">{error}</div>}
+      <section className={'vi-shell' + (selectedSession ? ' has-thread' : '')}>
+        <div className="vi-list">
+          <div className="vi-tools">
+            <label>
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+              <input type="search" aria-label="Search visitors" placeholder="Search visitors" value={query} onChange={e => setQuery(e.target.value)} />
+            </label>
+            {['Chats','Unread','All visitors'].map(tab => <button key={tab} aria-pressed={filter === tab} onClick={() => setFilter(tab)}>{tab}{tab === 'Unread' && <b>{unread}</b>}</button>)}
           </div>
-
-          <div className="inbox-filters">
-            <button type="button" aria-pressed={!unreadOnly} onClick={() => setUnreadOnly(false)}>All visitors</button>
-            <button type="button" aria-pressed={unreadOnly} onClick={() => setUnreadOnly(true)}>Unread ({sessions.filter(item => item.unread_count > 0).length})</button>
+          <div className="vi-scroll">
+            {!visibleSessions.length && <p className="vi-empty">{loadingSessions && !sessions.length ? 'Loading visitors…' : filter === 'Unread' ? 'No unread conversations' : 'No matching visitors'}</p>}
+            {visibleSessions.map(s => {
+              const date = s.last_message_at || s.last_seen_at || s.created_at;
+              return <button className="vi-row" key={s.session_id} aria-pressed={s.session_id === selectedSessionId} onClick={() => openThread(s.session_id)}>
+                <Avatar session={s}/>
+                <strong title={sessionDisplayName(s)}>{sessionDisplayName(s)}</strong>
+                <time title={formatUtcLocal(date)}>{stamp(date)}</time>
+                <span title={s.last_message_preview}>{s.last_message_preview || s.last_product_name || cleanPath(s.page_path)}</span>
+                {s.unread_count > 0 && <b>{s.unread_count}</b>}
+              </button>;
+            })}
           </div>
-          <div className="website-visitors-list">
-            {loadingSessions && sessions.length === 0 ? (
-              <div className="website-visitors-empty">Loading visitors...</div>
-            ) : visibleSessions.length === 0 ? (
-              <div className="website-visitors-empty">{unreadOnly ? "All caught up." : "No matching visitors."}</div>
-            ) : (
-              visibleSessions.map((session) => (
-                <button
-                  className={`website-visitor-row ${session.session_id === selectedSessionId ? "is-active" : ""}`.trim()}
-                  key={session.session_id}
-                  onClick={() => { if (selectedSessionId !== session.session_id) { setDetail(null); setSelectedSessionId(session.session_id); } }}
-                  type="button"
-                >
-                  <span className={`website-visitor-presence ${session.is_active ? "is-online" : ""}`} />
-                  <span className="website-visitor-row-main">
-                    <strong>{sessionDisplayName(session)}</strong>
-                    <small>{cleanPath(session.page_path)} {session.country ? `- ${session.country}` : ""}</small>
-                    <em>{session.last_message_preview || session.last_product_name || shortSessionId(session.session_id)}</em>
-                  </span>
-                  <span className="website-visitor-row-meta">
-                    {session.unread_count > 0 && <b>{session.unread_count}</b>}
-                    <small>{formatUtcLocal(session.last_message_at || session.last_seen_at || session.created_at)}</small>
-                  </span>
-                </button>
-              ))
-            )}
+        </div>
+        {!selectedSession ? <div className="vi-placeholder">
+          <svg width="52" height="52" viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M5 9h38v25H21L10 42v-8H5zM14 18h20M14 25h13"/></svg>
+          <h2>{unread ? unread + ' unread ' + (unread === 1 ? 'conversation' : 'conversations') : 'Visitor conversations'}</h2>
+          <p>Select a visitor to read and reply.</p>
+          {unread > 0 && <button onClick={() => openThread(sessions.find(s => s.unread_count > 0).session_id)}>Open next unread →</button>}
+        </div> : <div className="vi-thread">
+          <div className="vi-contact">
+            <button className="vi-back" aria-label="Back to visitors" onClick={() => openThread(null)}>←</button>
+            <Avatar session={selectedSession}/>
+            <div><h2 title={sessionDisplayName(selectedSession)}>{sessionDisplayName(selectedSession)}</h2>
+              <small>{selectedSession.is_active ? 'Active now' : 'Offline'} · {cleanPath(selectedSession.page_path)}</small>
+            </div>
+            <button aria-expanded={showInfo} onClick={() => setShowInfo(!showInfo)}>{showInfo ? 'Close ×' : 'Details'}</button>
           </div>
-        </aside>
-
-        <main className="website-visitors-workspace">
-          {selectedSession ? (
-            <>
-              <section className="website-visitor-summary">
-                <div>
-                  <span className={`website-visitor-status ${selectedSession.is_active ? "is-online" : ""}`}>
-                    {selectedSession.is_active ? "Active now" : "Inactive"}
-                  </span>
-                  <h2>{sessionDisplayName(selectedSession)}</h2>
-                  <p>{selectedSession.visitor_contact || shortSessionId(selectedSession.session_id)}</p>
-                </div>
-                <dl>
+          <div className="vi-log vi-scroll" role="log" aria-label="Conversation">
+            {!messages.length && <p className="vi-empty">{loadingDetail ? 'Loading messages…' : 'No messages yet'}</p>}
+            {messages.map(m => <article className={m.from_visitor ? 'incoming' : 'outgoing'} key={m.id}>
+              <small>{m.from_visitor ? 'Visitor' : m.sender_name || 'Team'} · <time title={formatUtcLocal(m.created_at)}>{stamp(m.created_at)}</time></small>
+              <p>{m.body}</p>
+            </article>)}
+            <div ref={messagesEndRef}/>
+          </div>
+          <form onSubmit={sendReply}>
+            <textarea rows={2} disabled={sending} value={draft} aria-label="Reply" placeholder="Write a reply…" onChange={e => setDraft(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.currentTarget.form.requestSubmit(); } }}/>
+            <button disabled={!draft.trim() || sending} title="Ctrl + Enter">{sending ? 'Sending…' : 'Send ↑'}</button>
+          </form>
+          {showInfo && <div className="vi-info vi-scroll" onKeyDown={e => { if (e.key === 'Escape') setShowInfo(false); }}>
+            <h3>Visitor details</h3>
+            <dl>
+              <div><dt>Contact</dt><dd>{selectedSession.visitor_contact || shortSessionId(selectedSession.session_id)}</dd></div>
                   <div><dt>IP</dt><dd>{selectedSession.ip_address || "Unknown"}</dd></div>
                   <div><dt>Country</dt><dd>{selectedSession.country || selectedSession.city || "Unknown"}</dd></div>
                   <div><dt>Current page</dt><dd>{cleanPath(selectedSession.page_path)}</dd></div>
                   <div><dt>Last product</dt><dd>{selectedSession.last_product_name || "None"}</dd></div>
                   <div><dt>Cart</dt><dd>{Number(selectedSession.cart_item_count || 0)} items</dd></div>
                   <div><dt>Visits</dt><dd>{Number(selectedSession.page_view_count || 0)} pages</dd></div>
-                </dl>
-              </section>
 
-              <section className="website-visitors-columns">
-                <div className="website-visitor-activity-panel">
-                  <div className="website-visitors-section-head">
-                    <h3>Activity</h3>
-                    <span>{activities.length}</span>
-                  </div>
-                  <div className="website-visitor-activity-list">
+            </dl>
+            <h3>Activity · {activities.length}</h3>
                     {loadingDetail && activities.length === 0 ? (
                       <div className="website-visitors-empty">Loading activity...</div>
                     ) : activities.length === 0 ? (
@@ -265,59 +271,8 @@ function WebsiteVisitors() {
                         </article>
                       ))
                     )}
-                  </div>
-                </div>
-
-                <div className="website-visitor-chat-panel">
-                  <div className="website-visitors-section-head">
-                    <h3>Conversation</h3>
-                    <span>{messages.length}</span>
-                  </div>
-                  <div className="website-visitor-messages">
-                    {loadingDetail && messages.length === 0 ? (
-                      <div className="website-visitors-empty">Loading messages...</div>
-                    ) : messages.length === 0 ? (
-                      <div className="website-visitors-empty">No chat messages yet.</div>
-                    ) : (
-                      messages.map((message) => (
-                        <article
-                          className={`website-visitor-message ${message.from_visitor ? "is-visitor" : "is-agent"}`.trim()}
-                          key={message.id}
-                        >
-                          <strong>{message.sender_name || (message.from_visitor ? "Visitor" : "Support")}</strong>
-                          <p>{message.body}</p>
-                          <small>{formatUtcLocal(message.created_at)}</small>
-                        </article>
-                      ))
-                    )}
-                    <div ref={messagesEndRef} />
-                  </div>
-                  <form className="website-visitor-reply" onSubmit={sendReply}>
-                    <textarea
-                      disabled={sending}
-                      onChange={(event) => setDraft(event.target.value)}
-                      aria-label="Reply to visitor"
-                      placeholder="Reply directly to this visitor…"
-                      onKeyDown={event => {
-                        if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
-                          event.preventDefault();
-                          event.currentTarget.form.requestSubmit();
-                        }
-                      }}
-                      rows={2}
-                      value={draft}
-                    />
-                    <button disabled={!draft.trim() || sending} type="submit">
-                      {sending ? "Sending" : "Send reply"}
-                    </button>
-                  </form>
-                </div>
-              </section>
-            </>
-          ) : (
-            <div className="website-visitors-empty is-large">Choose a visitor to read messages and reply.</div>
-          )}
-        </main>
+          </div>}
+        </div>}
       </section>
     </div>
   );
