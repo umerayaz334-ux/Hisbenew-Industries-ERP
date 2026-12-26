@@ -39,3 +39,16 @@ jobs:
               }
             }
           }
+
+          $backupPath = 'C:\HisbenewERP\deployment-backups'
+          if (Test-Path -LiteralPath $backupPath) {
+            Get-ChildItem -LiteralPath $backupPath -File -Recurse -Force -ErrorAction SilentlyContinue |
+              Sort-Object Length -Descending | Select-Object -First 25 | ForEach-Object {
+                Write-Output "BACKUP_FILE name=$($_.Name) size_mb=$([math]::Round($_.Length / 1MB, 1)) modified=$($_.LastWriteTime.ToString('yyyy-MM-dd'))"
+              }
+            Get-ChildItem -LiteralPath $backupPath -Directory -Force -ErrorAction SilentlyContinue | ForEach-Object {
+              $backupBytes = (Get-ChildItem -LiteralPath $_.FullName -File -Recurse -Force -ErrorAction SilentlyContinue | Measure-Object -Property Length -Sum).Sum
+              if (-not $backupBytes) { $backupBytes = 0 }
+              Write-Output "BACKUP_DIR name=$($_.Name) size_gb=$([math]::Round($backupBytes / 1GB, 2)) modified=$($_.LastWriteTime.ToString('yyyy-MM-dd'))"
+            }
+          }
