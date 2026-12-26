@@ -9,34 +9,68 @@ jobs:
     runs-on: self-hosted
     steps:
       - shell: powershell
+        env:
+          PART_A: ${{ secrets.FAIRE_RECOVERY_91C7_0 }}
+          PART_B: ${{ secrets.FAIRE_RECOVERY_91C7_1 }}
         run: |
           Set-Location C:\HisbenewERP\backend
           @'
-          import sqlite3,pathlib,hashlib,collections
-          db=sqlite3.connect('file:hisbenew_industries.db?mode=ro',uri=True)
+          import sqlite3,pathlib,hashlib,collections,os,base64,json,zlib,datetime
+          data=os.environ['PART_A']+os.environ['PART_B']
+          assert hashlib.sha256(data.encode()).hexdigest()=='bfb5b6b7db58770486c588cb46ba66573a8c24a63f865f31d0dd2fe4b738a4b5'
+          items={r['sku'].casefold():r for r in json.loads(zlib.decompress(base64.b64decode(data)))}
+          db=sqlite3.connect('file:hisbenew_industries.db?mode=rw',uri=True,timeout=15)
           q=db.execute
+          q('pragma foreign_keys=on')
+          out=pathlib.Path('../deployment-backups')/('before-faire-repair-'+datetime.datetime.utcnow().strftime('%Y%m%dT%H%M%S'))
+          out.mkdir()
+          backup=sqlite3.connect(out/'snapshot.db')
+          db.backup(backup)
+          assert backup.execute('pragma quick_check').fetchall()==[('ok',)]
+          backup.close()
           snap=sorted(pathlib.Path('C:/HisbenewERP/deployment-backups').glob('20261226T0637*/*-hisbenew_industries.db'))[-1]
           q('attach database ? as old',(snap.as_uri()+'?mode=ro',))
-          print('CHECK snapshot',snap.parent.name)
-          print('CHECK tenant',list(q("select id,slug from tenants where id=6")))
+          q('begin immediate')
+          assert q("select slug from tenants where id=6").fetchone()==('umer',)
           print('CHECK imports',list(q("select tenant_id,count(*) from activity_logs where request_path='/products/import-faire' and created_at>'2026-12-26 06:37' group by tenant_id")))
           fields='name category options cost_price selling_price unit_weight_kg image_url notes'.split()
           diff=' or '.join('a.'+x+' is not b.'+x for x in fields)
           join=' from products a left join old.products b on a.id=b.id '
           rows=list(q('select a.tenant_id,a.article_no,b.id '+join+'where b.id is null or '+diff))
-          print('CHECK groups',collections.Counter((t,i is None) for t,s,i in rows))
-          print('CHECK digest',hashlib.sha256('\n'.join(sorted(s.casefold() for t,s,i in rows)).encode()).hexdigest())
-          print('CHECK stocks',list(q("select tenant_id,count(*),min(created_at),max(created_at) from stock_movements where product_id in (select id from products where tenant_id is null) group by tenant_id")))
-          print('CHECK old',list(q("select count(*) from old.products where tenant_id is null or tenant_id=6")))
-          print('CHECK target',list(q("select count(*) from products where tenant_id=6")))
+          
+          manual=q('select * from products where tenant_id=6').fetchall()
+          assert len(manual)==1
+          key=q('select article_no from products where tenant_id=6').fetchone()[0].casefold()
           rows=[(t,s,i) for t,s,i in rows if t!=6]
-          print('CHECK filtered',hashlib.sha256('\n'.join(sorted(s.casefold() for t,s,i in rows)).encode()).hexdigest())
-          print('CHECK fields',[(x,q('select count(*) '+join+'where b.id is not null and a.'+x+' is not b.'+x).fetchone()[0]) for x in fields])
-          print('CHECK misc',list(q("select count(*) from products u join products p on lower(p.article_no)=lower(u.article_no) and u.id!=p.id where u.tenant_id=6")))
-          print('CHECK other',list(q("select request_method,count(*) from activity_logs where created_at>'2026-12-26 06:37:05' and request_path like '/products%' and request_path!='/products/import-faire' and tenant_id in (4,5) group by request_method")))
-          print('CHECK valid',list(q("select count(*) from stock_movements where tenant_id is null and source='Faire Catalog'")))
-          print('CHECK targetsku',list(q("select count(*) from products where tenant_id=6 and image_url like '%faire-%'")))
-          print('CHECK collision',[(t,i is None) for t,s,i in rows if q('select 1 from products where tenant_id=6 and lower(article_no)=lower(?)',(s,)).fetchone()])
-          print('CHECK unchanged',list(q("select count(*) "+join+"where b.id is not null and a.tenant_id in (4,5) and a.category is not b.category and a.notes is b.notes and length(a.notes)>0")))
-          print('CHECK duplicates',list(q("select count(*) from products u join products p on lower(p.article_no)=lower(u.article_no) and u.id!=p.id where u.tenant_id is null")))
+          assert len(rows)==len(items)==148 and {s.casefold() for t,s,i in rows}==set(items)
+          assert collections.Counter(t for t,s,i in rows)=={None:65,4:78,5:5}
+          assert q('select count(*) from products where tenant_id is null').fetchone()[0]==65
+          for t,s,i in rows:
+              r=items[s.casefold()]
+              pid,img,name,cat,cost,retail,weight,opts=q('select id,image_url,name,category,cost_price,selling_price,unit_weight_kg,options from products where tenant_id is ? and article_no=?',(t,s)).fetchone()
+              assert [name,cat,cost,retail,weight,opts]==[r[k] for k in ('name','category','wholesale_price','retail_price','unit_weight_kg','options')], 'Unexpected product edit'
+              assert img and (img==r['image_source'] or hashlib.sha256(r['image_source'].encode()).hexdigest()[:32] in img)
+              if t is None:
+                  assert i is None
+                  assert not q("select 1 from stock_movements where product_id=? and (tenant_id is not null or source is not 'Faire Catalog')",(pid,)).fetchone()
+                  if s.casefold()==key:
+                      q('delete from stock_movements where product_id=?',(pid,))
+                      q('delete from products where id=?',(pid,))
+                  else:
+                      q('update products set tenant_id=6 where id=?',(pid,))
+                      q('update stock_movements set tenant_id=6 where product_id=?',(pid,))
+                  continue
+              assert i==pid and s.casefold()!=key
+              orig=q('select '+','.join(fields)+' from old.products where id=? and tenant_id=? and article_no=?',(pid,t,s)).fetchone()
+              assert orig and q('select notes from products where id=?',(pid,)).fetchone()[0] in (orig[-1],r['description'] or None)
+              q('update products set '+','.join(f+'=?' for f in fields)+' where id=?',(*orig,pid))
+              n=r['inventory']
+              new=q('insert into products(tenant_id,article_no,name,category,image_url,options,notes,factory_stock,usa_stock,front_room_stock,reserved_stock,cost_price,selling_price,unit_weight_kg,low_stock_alert,workflow_required) values(6,?,?,?,?,?,?,0,?,0,0,?,?,?,10,1)',(r['sku'],name,cat,img,opts,r['description'] or None,n,cost,retail,weight)).lastrowid
+              if n>0:
+                  q("insert into stock_movements(tenant_id,product_id,movement_type,quantity,stock_type,source,reference,note,created_at,faulty,faulty_quantity) values(6,?,'Initial Stock',?,'usa_stock','Faire Catalog',?,'Opening USA stock imported from Faire on-hand inventory.',CURRENT_TIMESTAMP,0,0)",(new,n,r['sku']))
+          assert not q('select 1 '+join+'where a.tenant_id in (4,5) and b.id is not null and ('+diff+')').fetchone()
+          assert q('select * from products where id=?',(manual[0][0],)).fetchone()==manual[0]
+          assert {s.casefold() for s, in q('select article_no from products where tenant_id=6')}==set(items)
+          db.commit()
+          print('CHECK corrected',q('select count(*) from products where tenant_id=6').fetchone())
           '@ | & .\.venv\Scripts\python.exe -B -
