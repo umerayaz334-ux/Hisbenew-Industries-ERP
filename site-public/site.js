@@ -4,8 +4,8 @@
   const API = 'https://api.hisbenew.com';
   let productCatalogPromise;
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const header = `<div class="utility-bar"><span>SIALKOT, PAKISTAN</span><span>WHOLESALE · OEM · PRIVATE LABEL</span><a href="/contact">Talk to our team <b>↗</b></a></div><header class="site-header"><a class="wordmark" href="/" aria-label="Hisbenew Industries home"><span class="brand-symbol">H</span><span class="brand-text">HISBENEW <small>KNIFE MAKING · SIALKOT</small></span></a><button class="nav-toggle" aria-expanded="false" aria-label="Open navigation"><span></span><span></span></button><nav class="main-nav" aria-label="Main navigation"><a href="/collections">Products</a><a href="/manufacturing">OEM & wholesale</a><a href="/about">Our workshop</a><a href="/contact">Contact</a><a class="nav-login" href="https://app.hisbenew.com/login">Buyer sign in <span>↗</span></a><a class="nav-quote" href="/request-quote">Request a quote <span>↗</span></a></nav></header>`;
-  const footer = `<footer class="site-footer"><a class="wordmark footer-wordmark" href="/"><span class="brand-symbol">H</span><span class="brand-text">HISBENEW <small>INDUSTRIES</small></span></a><p>Made with purpose in Sialkot, Pakistan.</p><div class="footer-links"><a href="/collections">Collections</a><a href="/manufacturing">Manufacturing</a><a href="/process">Our process</a><a href="/about">Our story</a><a href="/contact">Contact</a><a href="/privacy">Privacy</a></div><small>© ${new Date().getFullYear()} Hisbenew Industries</small></footer>`;
+  const header = `<div class="utility-bar"><span>SIALKOT, PAKISTAN</span><span>WHOLESALE · OEM · PRIVATE LABEL</span><a href="/contact">Talk to our team <b>↗</b></a></div><header class="site-header"><a class="wordmark" href="/" aria-label="Hisbenew Industries home"><svg class="factory-logo" viewBox="12 28 396 110" overflow="hidden" role="img" aria-label="HISBENEW INDUSTRIES"><image href="/hisbenew.png" width="422" height="155"/></svg></a><button class="nav-toggle" aria-expanded="false" aria-label="Open navigation"><span></span><span></span></button><nav class="main-nav" aria-label="Main navigation"><a href="/collections">Products</a><a href="/manufacturing">OEM & wholesale</a><a href="/about">Our workshop</a><a href="/contact">Contact</a><a class="nav-login" href="https://app.hisbenew.com/login">Buyer sign in <span>↗</span></a><a class="nav-quote" href="/request-quote">Request a quote <span>↗</span></a></nav></header>`;
+  const footer = `<footer class="site-footer"><a class="wordmark footer-wordmark" href="/"><svg class="factory-logo" viewBox="12 28 396 110" overflow="hidden" role="img" aria-label="HISBENEW INDUSTRIES"><image href="/hisbenew.png" width="422" height="155"/></svg></a><p>Made with purpose in Sialkot, Pakistan.</p><div class="footer-links"><a href="/collections">Collections</a><a href="/manufacturing">Manufacturing</a><a href="/process">Our process</a><a href="/about">Our story</a><a href="/contact">Contact</a><a href="/privacy">Privacy</a></div><small>© ${new Date().getFullYear()} Hisbenew Industries</small></footer>`;
   const shell = (body, title, description) => { document.title = `${title} | Hisbenew Industries`; const meta = document.querySelector('meta[name="description"]'); if (meta) meta.content = description; app.innerHTML = header + body + footer; bind(); };
   const pageHero = (eyebrow, title, copy) => `<section class="page-hero"><p class="kicker"><span class="signal"></span> ${eyebrow}</p><h1>${title}</h1><p>${copy}</p></section>`;
   const section = (eyebrow, title, copy, extra = '') => `<section class="page-section"><p class="kicker kicker-dark">${eyebrow}</p><h2>${title}</h2><p>${copy}</p>${extra}</section>`;
@@ -57,11 +57,57 @@
       track.addEventListener('scroll', refresh, { passive: true }); window.addEventListener('resize', refresh, { passive: true }); refresh();
     } catch { if (sliderControls) sliderControls.hidden = true; box.innerHTML = '<div class="catalog-fallback"><span>THE HISBENEW COLLECTION</span><p>We’re refreshing the live product selection. Request the current range from our team.</p><a class="under-link" href="/request-quote">Request product details <span>↗</span></a></div>'; }
   }
+  function mountMill() {
+    const root = document.querySelector('.mill');
+    if (!root) return;
+    const slides = Array.from(root.querySelectorAll('.mill-slide'));
+    const toggle = root.querySelector('.mill-pause');
+    const clock = root.querySelector('.mill-time i');
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    let position = 0, paused = reduced.matches, visible = true, start;
+    function sync() {
+      root.classList.toggle('stopped', paused || !visible || document.hidden);
+      toggle.textContent = paused ? '▶' : 'Ⅱ';
+      toggle.setAttribute('aria-label', paused ? 'Play slideshow' : 'Pause slideshow');
+    }
+    function advance(direction) {
+      slides[position].classList.remove('active');
+      slides[position].inert = true;
+      slides[position].setAttribute('aria-hidden','true');
+      position = (position + direction + slides.length) % slides.length;
+      slides[position].inert = false;
+      slides[position].removeAttribute('aria-hidden');
+      slides[position].classList.add('active');
+      root.querySelector('.mill-count').textContent = String(position+1).padStart(2,'0');
+      clock.getAnimations().forEach(animation => animation.currentTime = 0);
+    }
+    root.querySelectorAll('[data-dir]').forEach(button => button.onclick = () => advance(Number(button.dataset.dir)));
+    toggle.onclick = () => { paused = !paused; sync(); };
+    root.addEventListener('focusin', e => {
+      if (e.target.closest('.mill-links')) { paused = true; sync(); }
+    });
+    root.addEventListener('touchstart', e => { start = e.touches[0]; }, {passive:true});
+    root.addEventListener('touchend', e => {
+      if (!start) return;
+      const dx = e.changedTouches[0].clientX - start.clientX;
+      if (Math.abs(dx) > Math.max(55, Math.abs(e.changedTouches[0].clientY-start.clientY))) advance(dx < 0 ? 1 : -1);
+      start = null;
+    }, {passive:true});
+    document.addEventListener('visibilitychange',sync);
+    reduced.addEventListener('change', () => { paused = reduced.matches; sync(); });
+    if ('IntersectionObserver' in window) new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting; sync();
+    }).observe(root);
+    clock.addEventListener('animationiteration', () => advance(1));
+    sync();
+    root.classList.add('ready');
+  }
+
   function bind() {
     const toggle = document.querySelector('.nav-toggle'), nav = document.querySelector('.main-nav');
     toggle?.addEventListener('click', () => { const open = nav.classList.toggle('open'); toggle.setAttribute('aria-expanded', String(open)); document.body.classList.toggle('menu-open', open); });
     document.querySelectorAll('.reveal').forEach(el => { if (!('IntersectionObserver' in window) || matchMedia('(prefers-reduced-motion: reduce)').matches) { el.classList.add('in-view'); return; } const io = new IntersectionObserver(entries => entries.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in-view'); io.unobserve(e.target); } }), { threshold: .08 }); io.observe(el); });
-    const tilt = document.querySelector('[data-tilt]'); if (tilt && matchMedia('(pointer:fine)').matches && !matchMedia('(prefers-reduced-motion: reduce)').matches) { tilt.addEventListener('pointermove', e => { const r = tilt.getBoundingClientRect(), x = (e.clientX-r.left)/r.width-.5, y=(e.clientY-r.top)/r.height-.5; tilt.style.transform = `rotateY(${-12+x*8}deg) rotateX(${3-y*7}deg) rotateZ(1deg)`; }); tilt.addEventListener('pointerleave', () => tilt.style.removeProperty('transform')); }
+    mountMill();
     const pf = document.querySelector('.public-form'); pf?.addEventListener('submit', submitForm);
     if (document.querySelector('[data-product-list]')) loadProducts('[data-product-list]', document.querySelector('[data-product-list]').dataset.type || 'all');
     if (path === '/product' || path.startsWith('/product/')) loadProduct(path.split('/').pop());
