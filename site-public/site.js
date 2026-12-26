@@ -217,7 +217,7 @@
       '/manufacturing': ['OEM · PRIVATE LABEL · WHOLESALE', 'A making partner for the details that matter.', 'From your established specification to a new product brief, bring the requirements and we’ll talk through materials, finish, branding and a practical production plan.', `<main class="page-main content-width"><div class="service-cards">${card('01','OEM manufacturing','Discuss your specification, components, finish and packaging with our team before planning a production run.')}${card('02','Private label','Explore brand marking and presentation options for products prepared for your market.')}${card('03','Product development','Share a reference or early idea. We can review feasibility and the next steps for samples and production.')}</div>${section('HOW WE PARTNER','A clear conversation before production','We align on the product, order quantity, quality expectations, packaging, schedule and shipping terms before confirming a quotation.')}<div class="service-cards">${card('A','Product brief','Send drawings, references, target market and must-have specifications.')}${card('B','Scope & quotation','Review feasible options, estimated quantities, price and lead-time assumptions.')}${card('C','Production planning','Confirm the agreed requirements and communication checkpoints.')}</div><div class="price-note"><strong>Pricing:</strong> We quote based on product design, order quantity, materials, finishing, packaging and delivery terms. Request a quote for a current estimate.</div><a class="button button-dark" href="/request-quote">Discuss your project <b>↗</b></a></main>`],
       '/process': ['OUR PROCESS', 'Good production begins with clarity.', 'We keep the early steps practical so both teams understand the product, assumptions and responsibilities before an order is confirmed.', `<main class="page-main content-width">${section('01 · BRIEF','Tell us what you’re looking for','Share product references or drawings, your target market, expected quantity and required packaging.')}${section('02 · REVIEW','Work through the details','We discuss feasibility, construction, materials, finish, customization and any sample review needed.')}${section('03 · QUOTE','Agree the commercial scope','Review the quotation, quantity assumptions, schedule and shipping terms. We confirm these details with you.')}${section('04 · PRODUCTION','Follow the agreed plan','Once the order is confirmed, our teams coordinate production and share updates through the agreed channel.')}${section('05 · DISPATCH','Prepare delivery details','Confirm packaging, shipment information and the documents needed for your destination.')}<a class="button button-dark" href="/request-quote">Start a conversation <b>↗</b></a></main>`],
       '/about': ['OUR STORY', 'Rooted in Wazirabad. Built around the work.', 'Hisbenew Industries works with wholesale buyers and brands looking for a direct conversation about knife products and manufacturing.', `<main class="page-main content-width">${section('OUR APPROACH','Make the brief clear. Respect the details.','We believe a strong supplier relationship is built through clear specifications, realistic planning and honest communication from the first conversation.')}${section('OUR HOME','Wazirabad, Pakistan','Wazirabad has a long tradition of skilled manufacturing. Our work connects that local experience with the needs of retailers, distributors and product brands around the world.')}${section('WHO WE WORK WITH','Retailers, distributors and product teams','Whether you are sourcing a wholesale range or exploring a private-label project, we can start by understanding your market and the quantities you have in mind.')}<a class="button button-dark" href="/contact">Meet our team <b>↗</b></a></main>`],
-      '/privacy': ['PRIVACY', 'Your information, handled with care.', 'This notice explains how information submitted through the Hisbenew Industries public website is used.', `<main class="page-main content-width">${section('INQUIRIES','Information you submit','When you send an inquiry or request buyer access, we use the details you provide to respond, verify your work email, review your request and manage business communication. Please do not submit payment card details or sensitive personal information through these forms.')}${section('CHAT','Your conversation','After you send a chat message, we link pages viewed and visible time on this site to your conversation to help our team answer questions. Your browser remembers the conversation and email on this device.')}${section('SHARING & RETENTION','Limited to business needs','We use website and ERP services to process inquiries and product information. We keep inquiry details for as long as needed to respond and maintain our business records, subject to applicable requirements.')}${section('YOUR CHOICES','Contact us about your details','You can contact Hisbenew Industries to ask about information you submitted or request correction. This notice may be updated as our services change.')}<p>For privacy questions, use our <a href="/contact">contact form</a>.</p></main>`],
+      '/privacy': ['PRIVACY', 'Your information, handled with care.', 'This notice explains how information submitted through the Hisbenew Industries public website is used.', `<main class="page-main content-width">${section('INQUIRIES','Information you submit','When you send an inquiry or request buyer access, we use the details you provide to respond, verify your work email, review your request and manage business communication. Please do not submit payment card details or sensitive personal information through these forms.')}${section('CHAT','Your conversation','We use Cloudflare Web Analytics to measure traffic and page performance. From arrival, we record your IP address, pages viewed and time visible on this site to provide live support. A browser identifier connects this visit to your chat if you send a message. Your browser remembers the conversation and email on this device.')}${section('SHARING & RETENTION','Limited to business needs','We use website and ERP services to process inquiries and product information. We keep inquiry details for as long as needed to respond and maintain our business records, subject to applicable requirements.')}${section('YOUR CHOICES','Contact us about your details','You can contact Hisbenew Industries to ask about information you submitted or request correction. This notice may be updated as our services change.')}<p>For privacy questions, use our <a href="/contact">contact form</a>.</p></main>`],
       '/contact': ['CONTACT HISBENEW', 'Let’s start with a conversation.', 'Tell us what you’re sourcing or planning to make. Our team will follow up using the contact details you provide.', form('contact')],
       '/request-quote': ['WHOLESALE & OEM INQUIRIES', 'Tell us what you have in mind.', 'Share the product, quantity and requirements you know. We’ll use that as a starting point for a tailored discussion.', form('quote')],
       '/create-account': ['BUYER PORTAL', 'Request access to work with us.', 'Tell us about your business and the Hisbenew team will review your buyer access request.', form('signup')],
@@ -244,7 +244,8 @@
     if (document.querySelector('.chat-widget')) return;
     const saved = key => { try { return localStorage.getItem('hisbenew_public_chat_' + key); } catch { return null; } };
     const save = (key, value) => { try { localStorage.setItem('hisbenew_public_chat_' + key, value); } catch {} };
-    const sessionId = saved('session') || 'visitor_' + Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2,'0')).join('');
+    const recentVisit = Date.now() - Number(saved('visit_time')) < 1800000;
+    const sessionId = saved('session') || (recentVisit && saved('visit')) || 'visitor_' + Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2,'0')).join('');
     const widget = document.createElement('aside');
     widget.className = 'chat-widget';
     widget.innerHTML = `
@@ -260,7 +261,7 @@
         </header>
         <form class="chat-start">
           <strong>Start a conversation</strong>
-          <p>Enter your email to chat. Once you send a message, our team can see the pages you visit here and time spent on them.</p>
+          <p>Enter your email to chat. Our team can see your current page and visit history.</p>
           <label>Email address <span>Required</span>
             <input name="visitor_email" type="email" required pattern="[^@ ]+@[^@ ]+[.][^@ ]+" autocomplete="email" maxlength="160" placeholder="you@company.com">
           </label>
@@ -307,7 +308,7 @@
     intro.onsubmit = event => {
       event.preventDefault();
       showContact(false);
-      poll();
+      poll(true);
     };
     widget.querySelector('.chat-edit').onclick = () => showContact(true);
     const drawMessages = (rows) => {
@@ -333,26 +334,29 @@
     const viewKey = crypto.randomUUID();
     let visibleSince = null, elapsed = 0;
     function reportView() {
-      if (!active) return;
       const now = performance.now();
       if (visibleSince !== null) elapsed += now - visibleSince;
       else if (document.hidden) return;
       visibleSince = document.hidden ? null : now;
+      save('visit', sessionId);
+      save('visit_time', String(Date.now()));
       const product = location.pathname.match(/^\/product\/(\d+)\/?$/);
       fetch(API + '/website-analytics/heartbeat', {
         method:'POST', keepalive:true, headers:{'Content-Type':'application/json'},
         body: JSON.stringify({
           session_id: sessionId, tenant_slug: 'hisbenew', view_key: viewKey,
-          page_path: location.pathname, product_id: product ? Number(product[1]) : null,
+          foreground: !document.hidden, page_path: location.pathname, product_id: product ? Number(product[1]) : null,
           visible_seconds: Math.min(86400, Math.floor(elapsed / 1000))
         })
+      }).then(response => response.json()).then(data => {
+        if (!active && data.has_messages) poll(true);
       }).catch(() => {});
     }
     document.addEventListener('visibilitychange', reportView);
     window.addEventListener('pageshow', reportView);
     window.setInterval(reportView, 20000);
-    const poll = async () => {
-      if (polling || !active || document.hidden) return;
+    const poll = async (invited = false) => {
+      if (polling || (!active && invited !== true) || document.hidden) return;
       polling = true;
       try {
         const response = await fetch(API + '/public-live-chat/' + encodeURIComponent(sessionId) + '?tenant_slug=hisbenew', {cache:'no-store'});

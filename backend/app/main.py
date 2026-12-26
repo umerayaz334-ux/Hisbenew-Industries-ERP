@@ -5076,6 +5076,7 @@ class PublicLiveChatPayload(BaseModel):
 
 
 class WebsiteAnalyticsHeartbeatPayload(BaseModel):
+    foreground: bool = True
     view_key: str | None = Field(default=None, max_length=64)
     visible_seconds: int = Field(default=0, ge=0, le=86400)
     session_id: str
@@ -5267,10 +5268,13 @@ def website_visitor_session_query(db: Session, tenant_id: int | None, session_id
     return query.order_by(WebsiteVisitorSession.id.asc())
 
 
+VISITOR_ONLINE_WINDOW = timedelta(seconds=45)
+
+
 def website_visitor_session_response(visitor_session: WebsiteVisitorSession) -> dict:
     now = datetime.utcnow()
     last_seen = visitor_session.last_seen_at or visitor_session.created_at
-    active = bool(last_seen and (now - last_seen) <= timedelta(minutes=5))
+    active = bool(last_seen and (now - last_seen) <= VISITOR_ONLINE_WINDOW)
     return {
         "id": visitor_session.id,
         "tenant_id": visitor_session.tenant_id,
@@ -5357,10 +5361,7 @@ def post_website_analytics_heartbeat(
     db.info["tenant_id"] = tenant.id
     client_ip = visitor_client_ip(request)
     if payload.view_key:
-        # Only associate page timing with a conversation already started by the visitor.
         chat = website_visitor_session_query(db, tenant.id, session_id).first()
-        if not chat or not chat.last_message_at:
-            return {"status": "ignored"}
         path = clean_visitor_text(payload.page_path, 255)
         recent = (
             db.query(WebsiteVisitorActivity)
@@ -5368,7 +5369,7 @@ def post_website_analytics_heartbeat(
                     WebsiteVisitorActivity.visitor_session_id == chat.id,
                     WebsiteVisitorActivity.event_type == "page_view")
             .order_by(WebsiteVisitorActivity.id.desc()).limit(12).all()
-        )
+        ) if chat else []
         for event in recent:
             if not event.details:
                 continue
@@ -5377,16 +5378,21 @@ def post_website_analytics_heartbeat(
                 info["seconds"] = max(info.get("seconds", 0), payload.visible_seconds)
                 event.details = json.dumps(info)
                 chat.last_seen_at = datetime.utcnow()
+                if client_ip:
+                    chat.ip_address = client_ip
+                if payload.foreground and path:
+                    chat.page_path = path
                 db.commit()
-                return {"status": "success"}
+                return {"status": "success", "has_messages": bool(chat.last_message_at)}
         # Record a new page even on refresh or when chat started on the same path.
-        upsert_website_visitor_session(
+        chat = upsert_website_visitor_session(
             db, tenant.id, session_id, page_path=path, page_title=payload.page_title,
+            client_ip=client_ip, country=visitor_country_from_request(request, client_ip),
             product_id=payload.product_id, event_type="page_view",
             details={"view_key": payload.view_key, "seconds": payload.visible_seconds},
         )
         db.commit()
-        return {"status": "success"}
+        return {"status": "success", "has_messages": bool(chat.last_message_at)}
     visitor_session = upsert_website_visitor_session(
         db,
         tenant.id,
@@ -5461,7 +5467,7 @@ def post_public_live_chat(
             clean_contact = email
         else:
             existing = website_visitor_session_query(db, tenant_id, session_id).first()
-            if not existing or not existing.last_message_at:
+            if not existing or not existing.last_message_at or not existing.visitor_contact:
                 raise HTTPException(status_code=422, detail="Enter an email address to start a chat.")
             clean_contact = existing.visitor_contact
     client_ip = visitor_client_ip(request)
@@ -5541,6 +5547,7 @@ def get_visitor_chat_unread_count(request: Request, db: Session = Depends(get_db
 @app.get("/visitor-chat/sessions")
 def list_visitor_chat_sessions(
     request: Request,
+    include_live: bool = False,
     q: str | None = Query(default=None),
     limit: int = Query(default=120, ge=1, le=500),
     db: Session = Depends(get_db),
@@ -5549,6 +5556,32 @@ def list_visitor_chat_sessions(
     query = db.query(WebsiteVisitorSession).execution_options(skip_tenant_scope=True)
     if tenant_id is not None:
         query = query.filter(WebsiteVisitorSession.tenant_id == tenant_id)
+    live = None
+    if include_live:
+        online = query.filter(WebsiteVisitorSession.last_seen_at >= datetime.utcnow() - VISITOR_ONLINE_WINDOW)
+        live = {
+            "count": online.count(),
+            "visitors": [website_visitor_session_response(row) for row in
+                         online.order_by(WebsiteVisitorSession.last_seen_at.desc()).limit(500).all()],
+        }
+        by_id = {item["id"]: item for item in live["visitors"]}
+        if by_id:
+            # One bounded query for recent navigation across the visible sessions.
+            activity = WebsiteVisitorActivity
+            now = datetime.utcnow()
+            pages = db.query(activity.visitor_session_id, activity.page_path, activity.created_at).filter(
+                activity.visitor_session_id.in_(list(by_id)),
+                activity.event_type == "page_view",
+                activity.created_at >= now - timedelta(minutes=30),
+            )
+            if tenant_id is not None:
+                pages = pages.filter(activity.tenant_id == tenant_id)
+            for row_id, path, at in pages.order_by(activity.id.desc()).limit(3000):
+                item = by_id[row_id]
+                if path == item["page_path"]:
+                    item.setdefault("page_age_ms", max(0, int((now - at).total_seconds() * 1000)))
+                elif path and "page_age_ms" in item and item["page_age_ms"] < 20000:
+                    item.setdefault("previous_page", path)
     clean_query = (q or "").strip().lower()
     if clean_query:
         like_value = f"%{clean_query}%"
@@ -5572,7 +5605,8 @@ def list_visitor_chat_sessions(
         .limit(limit)
         .all()
     )
-    return [website_visitor_session_response(visitor_session) for visitor_session in sessions]
+    rows = [website_visitor_session_response(visitor_session) for visitor_session in sessions]
+    return {"sessions": rows, "live": live} if include_live else rows
 
 
 @app.get("/visitor-chat/sessions/{session_id}")

@@ -90,3 +90,19 @@
 .vi-log article p{display:flow-root}
 .vi-log .vi-clock{float:right;clear:both;margin:6px 0 -3px 12px;white-space:nowrap;font:11px/1.4 system-ui;color:#606e79;font-variant-numeric:tabular-nums}
 .vi-log .outgoing .vi-clock{color:#d0e5dd}
+
+.vi .vi-presence{display:flex;align-items:center;gap:7px;padding:7px 12px;border-radius:18px;color:#085c48;background:#def4ec;font-size:13px;font-weight:600}
+.vi-presence:before{content:"";width:8px;height:8px;border-radius:50%;background:#109a70}
+.vi .vi-tools{column-gap:12px}
+.vi .vi-row strong{font-variant-numeric:tabular-nums}
+.vi .vi-placeholder{text-align:center;padding:16px}
+
+.vi-tags{grid-column:2/-1;display:flex;align-items:center;gap:5px;min-width:0;margin-top:3px}
+.vi-tags em{font:500 11px/1.4 system-ui;border-radius:5px;padding:3px 7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;background:#eef0f3;color:#52616b}
+.vi-tags em:last-child{background:#ddf3ea;color:#075745;flex-shrink:0;max-width:70%}
+.vi-tags em:only-child{max-width:100%}
+.vi-tags small{color:#087a61}
+@media(prefers-reduced-motion:no-preference){
+ .vi-tags .vi-moving{animation:vi-arrival .55s ease-out}
+ @keyframes vi-arrival{from{transform:translateX(-5px);background:#9ae6c6}}
+}

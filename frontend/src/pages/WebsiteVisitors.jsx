@@ -25,6 +25,29 @@ function duration(seconds) {
   const h = Math.floor(seconds / 3600), m = Math.floor(seconds / 60) % 60;
   return (h ? h + "h " : "") + (m ? m + "m " : "") + seconds % 60 + "s";
 }
+function pageLabel(path) {
+  const value = cleanPath(path).split(/[?#]/)[0];
+  if (/^\/product\/\d+$/.test(value)) return "Product #" + value.split("/").pop();
+  return value.replace(/^\//, "").replaceAll("-", " ").replaceAll("/", " / ").replace(/^./, letter => letter.toUpperCase());
+}
+
+function PageTags({ visitor }) {
+  const [expired, setExpired] = useState(false);
+  const remaining = visitor.movingUntil || 0;
+  useEffect(() => {
+    setExpired(false);
+    if (!remaining) return;
+    const timer = setTimeout(() => setExpired(true), Math.max(0, remaining - Date.now()));
+    return () => clearTimeout(timer);
+  }, [remaining]);
+  if (!visitor.is_active || !visitor.page_path) return null;
+  const moving = visitor.previous_page && !expired && remaining > Date.now();
+  return <div className="vi-tags">
+    {moving && <><em title={visitor.previous_page}>{pageLabel(visitor.previous_page)}</em><small aria-hidden="true">→</small></>}
+    <em key={visitor.page_path} className={moving ? "vi-moving" : ""} title={visitor.page_path}>{pageLabel(visitor.page_path)}</em>
+  </div>;
+}
+
 function Avatar({session}) {
   const label = sessionDisplayName(session);
   return <i aria-hidden="true" className={session.is_active ? "vi-online" : ""}>{label.startsWith("Visitor #") ? label.slice(-2) : label.slice(0,1).toUpperCase()}</i>;
@@ -48,13 +71,18 @@ function WebsiteVisitors() {
   const [detail, setDetail] = useState(null);
   const [query, setQuery] = useState("");
   const [drafts, setDrafts] = useState({});
-  const [filter, setFilter] = useState("Chats");
+  const [filter, setFilter] = useState("Live");
+  const [live, setLive] = useState({ count: null, visitors: [] });
+  const viewingLive = filter === "Live";
   const draft = drafts[selectedSessionId] || "";
   const setDraft = value => setDrafts(previous => ({ ...previous, [selectedSessionId]: value }));
   const currentSession = useRef(null);
   currentSession.current = selectedSessionId;
-  const visibleSessions = sessions.filter(item =>
-    filter === "All visitors" || item.unread_count > 0 || (filter === "Chats" && (item.last_message_at || item.last_message_preview))
+  const visibleSessions = viewingLive ? live.visitors.filter(item =>
+    [item.ip_address, item.page_path, item.visitor_contact, item.visitor_name, item.country].some(value =>
+      String(value || "").toLowerCase().includes(query.trim().toLowerCase()))
+  ) : sessions.filter(item =>
+    filter === "All" || item.unread_count > 0 || (filter === "Chats" && (item.last_message_at || item.last_message_preview))
   );
   const [loadingSessions, setLoadingSessions] = useState(true);
   const [loadingDetail, setLoadingDetail] = useState(false);
@@ -66,33 +94,32 @@ function WebsiteVisitors() {
   const messagesEndRef = useRef(null);
 
   const selectedSession = useMemo(
-    () => sessions.find((item) => item.session_id === selectedSessionId) || (detail?.session?.session_id === selectedSessionId ? detail.session : null),
-    [detail, selectedSessionId, sessions]
+    () => live.visitors.find(item => item.session_id === selectedSessionId) || sessions.find((item) => item.session_id === selectedSessionId) || (detail?.session?.session_id === selectedSessionId ? detail.session : null),
+    [detail, selectedSessionId, sessions, live]
   );
-
-  const totals = useMemo(() => {
-    return sessions.reduce(
-      (summary, session) => ({
-        active: summary.active + (session.is_active ? 1 : 0),
-        unread: summary.unread + Number(session.unread_count || 0),
-        carts: summary.carts + Number(session.add_to_cart_count || 0),
-      }),
-      { active: 0, unread: 0, carts: 0 }
-    );
-  }, [sessions]);
 
   const loadSessions = useCallback(async ({ keepSelection = true } = {}) => {
     const ticket = ++listRequest.current;
     setLoadingSessions(true);
     try {
       const response = await api.get("/visitor-chat/sessions", {
-        params: { q: query.trim() || undefined, limit: 160 },
+        params: { q: query.trim() || undefined, limit: 160, include_live: true },
       });
       if (ticket !== listRequest.current) return;
-      const nextSessions = Array.isArray(response.data) ? response.data : [];
-      setSessions(nextSessions);
+      const nextSessions = Array.isArray(response.data) ? response.data : response.data.sessions;
+      const currentLive = response.data.live || {
+        visitors: nextSessions.filter(item => item.is_active),
+        count: nextSessions.filter(item => item.is_active).length
+      };
+      const now = Date.now();
+      const visitors = currentLive.visitors.map(item => ({
+        ...item, movingUntil: item.previous_page ? now + Math.max(0, 20000 - item.page_age_ms) : 0
+      }));
+      const byId = new Map(visitors.map(item => [item.id, item]));
+      setLive({ ...currentLive, visitors });
+      setSessions(nextSessions.map(item => byId.get(item.id) || item));
       setSelectedSessionId((current) => {
-        if (keepSelection && current && nextSessions.some((item) => item.session_id === current)) {
+        if (keepSelection && current && [...currentLive.visitors, ...nextSessions].some((item) => item.session_id === current)) {
           return current;
         }
         return null;
@@ -129,6 +156,7 @@ function WebsiteVisitors() {
         const result = await api.patch(path + "/read?through_id=" + last.id);
         const count = Number(result.data?.unread_count || 0);
         ++listRequest.current;
+        setLive(prev => ({...prev, visitors: prev.visitors.map(row => row.session_id === sessionId ? {...row, unread_count: count} : row)}));
         setSessions(rows => rows.map(row => row.session_id === sessionId ? {...row, unread_count: count} : row));
         window.dispatchEvent(new Event("erp:refresh-sidebar-counts"));
       }
@@ -151,7 +179,7 @@ function WebsiteVisitors() {
       if (selectedSessionId) loadDetail(selectedSessionId, { quiet: true });
       loadSessions({ keepSelection: true });
     };
-    const intervalId = window.setInterval(refresh, 8000);
+    const intervalId = window.setInterval(refresh, 6000);
     document.addEventListener("visibilitychange", refresh);
     return () => {
       document.removeEventListener("visibilitychange", refresh);
@@ -198,7 +226,7 @@ function WebsiteVisitors() {
     if (selectedSessionId === id) return;
     currentSession.current = id;
     setDetail(null);
-    setShowInfo(false);
+    setShowInfo(Boolean(id && viewingLive));
     setThreadError("");
     setSelectedSessionId(id);
   };
@@ -207,9 +235,9 @@ function WebsiteVisitors() {
     <div className="vi">
       <header className="vi-title">
         <h1>Visitor inbox</h1>
-        <span>{sessions.length} visitors</span>
-        <span>{totals.active} active</span>
-        <span>{totals.carts} cart additions</span>
+        <button className="vi-presence" onClick={() => { setFilter("Live"); setQuery(""); openThread(null); }}>
+          {live.count ?? "…"} online
+        </button>
       </header>
       {error && <div role="alert">{error}</div>}
       <section className={'vi-shell' + (selectedSession ? ' has-thread' : '')}>
@@ -217,28 +245,30 @@ function WebsiteVisitors() {
           <div className="vi-tools">
             <label>
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
-              <input type="search" aria-label="Search visitors" placeholder="Search visitors" value={query} onChange={e => setQuery(e.target.value)} />
+              <input type="search" aria-label="Search visitors" placeholder={viewingLive ? "Find IP, visitor or page" : "Search visitors"} value={query} onChange={e => setQuery(e.target.value)} />
             </label>
-            {['Chats','Unread','All visitors'].map(tab => <button key={tab} aria-pressed={filter === tab} onClick={() => setFilter(tab)}>{tab}{tab === 'Unread' && <b>{unread}</b>}</button>)}
+            {['Live','Chats','Unread','All'].map(tab => <button key={tab} aria-pressed={filter === tab} onClick={() => setFilter(tab)}>{tab}{tab === 'Unread' && <b>{unread}</b>}</button>)}
           </div>
           <div className="vi-scroll">
-            {!visibleSessions.length && <p className="vi-empty">{loadingSessions && !sessions.length ? 'Loading visitors…' : filter === 'Unread' ? 'No unread conversations' : 'No matching visitors'}</p>}
+            {!visibleSessions.length && <p className="vi-empty">{loadingSessions && !sessions.length ? 'Loading visitors…' : viewingLive && live.count === 0 ? 'No visitors online right now' : filter === 'Unread' ? 'No unread conversations' : 'No matching visitors'}</p>}
             {visibleSessions.map(s => {
-              const date = s.last_message_at || s.last_seen_at || s.created_at;
+              const date = viewingLive ? s.last_seen_at : s.last_message_at || s.last_seen_at || s.created_at;
               return <button className="vi-row" key={s.session_id} aria-pressed={s.session_id === selectedSessionId} onClick={() => openThread(s.session_id)}>
                 <Avatar session={s}/>
-                <strong title={sessionDisplayName(s)}>{sessionDisplayName(s)}</strong>
+                <strong title={viewingLive ? s.ip_address : sessionDisplayName(s)}>{viewingLive ? s.ip_address || "IP unavailable" : sessionDisplayName(s)}</strong>
                 <time title={formatUtcLocal(date)}>{stamp(date)}</time>
-                <span title={s.last_message_preview}>{s.last_message_preview || s.last_product_name || cleanPath(s.page_path)}</span>
+                <span title={viewingLive ? s.page_path : s.last_message_preview}>{viewingLive ? s.visitor_contact || s.country || "Browsing" : s.last_message_preview || s.last_product_name || cleanPath(s.page_path)}</span>
                 {s.unread_count > 0 && <b>{s.unread_count}</b>}
+                <PageTags visitor={s}/>
               </button>;
             })}
           </div>
         </div>
         {!selectedSession ? <div className="vi-placeholder">
           <svg width="52" height="52" viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M5 9h38v25H21L10 42v-8H5zM14 18h20M14 25h13"/></svg>
-          <h2>{unread ? unread + ' unread ' + (unread === 1 ? 'conversation' : 'conversations') : 'Visitor conversations'}</h2>
-          <p>Select a visitor to read and reply.</p>
+          <h2>{viewingLive ? "Live visitors" : unread ? unread + ' unread ' + (unread === 1 ? 'conversation' : 'conversations') : 'Visitor conversations'}</h2>
+          <p>{viewingLive ? "Select an IP to see the visitor’s journey." : "Select a visitor to read and reply."}</p>
+          {viewingLive && <small>Seen within 45 seconds · Updates every 6 seconds</small>}
           {unread > 0 && <button onClick={() => openThread(sessions.find(s => s.unread_count > 0).session_id)}>Open next unread →</button>}
         </div> : <div className="vi-thread">
           <div className="vi-contact">
