@@ -1830,12 +1830,12 @@ export default function WebsiteCatalog() {
             <form className="livechat-footer-form" noValidate onSubmit={handleSendChatMessage}>
               {chatMessages.length === 0 && (
                 <div className="livechat-identity-inputs">
-                  <input
+                  {!needsChatEmail && <input
                     type="text"
                     placeholder="Your Name (Optional)"
                     value={chatVisitorName}
                     onChange={(e) => setChatVisitorName(e.target.value)}
-                  />
+                  />}
                   <input
                     ref={chatEmailRef}
                     type={needsChatEmail ? "email" : "text"}
