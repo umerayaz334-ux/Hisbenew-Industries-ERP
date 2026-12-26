@@ -5350,6 +5350,32 @@ def visitor_chat_scope(request: Request, db: Session) -> tuple[User, int | None]
     return current_user, tenant_id
 
 
+def notify_visitor_inbox(db: Session, tenant_id: int | None, change: str) -> None:
+    """Only invalidate after commit. The inbox fetches data with normal access checks."""
+    if tenant_id is None:
+        return
+    try:
+        if "Website" not in tenant_filtered_allowed_pages(db, tenant_id, ["Website"]):
+            return
+        recipients = []
+        users = db.query(User.id, User.role, User.allowed_pages).execution_options(
+            skip_tenant_scope=True
+        ).filter(User.tenant_id == tenant_id, User.is_active.is_(True))
+        for uid, role, permissions in users:
+            try:
+                pages = json.loads(permissions) if permissions else None
+            except (TypeError, ValueError):
+                continue
+            if "Website" in normalize_allowed_pages(role, pages):
+                recipients.append(uid)
+        if recipients:
+            realtime_hub.publish_from_thread(recipients, {"type": "visitor." + change})
+    except Exception:
+        # A transport failure must never turn a committed message into a failed send.
+        import logging
+        logging.getLogger(__name__).warning("Visitor refresh unavailable", exc_info=True)
+
+
 @app.post("/website-analytics/heartbeat")
 def post_website_analytics_heartbeat(
     payload: WebsiteAnalyticsHeartbeatPayload,
@@ -5380,9 +5406,12 @@ def post_website_analytics_heartbeat(
                 chat.last_seen_at = datetime.utcnow()
                 if client_ip:
                     chat.ip_address = client_ip
-                if payload.foreground and path:
+                moved = payload.foreground and path and chat.page_path != path
+                if moved:
                     chat.page_path = path
                 db.commit()
+                if moved:
+                    notify_visitor_inbox(db, tenant.id, "movement")
                 return {"status": "success", "has_messages": bool(chat.last_message_at)}
         # Record a new page even on refresh or when chat started on the same path.
         chat = upsert_website_visitor_session(
@@ -5392,6 +5421,7 @@ def post_website_analytics_heartbeat(
             details={"view_key": payload.view_key, "seconds": payload.visible_seconds},
         )
         db.commit()
+        notify_visitor_inbox(db, tenant.id, "movement")
         return {"status": "success", "has_messages": bool(chat.last_message_at)}
     visitor_session = upsert_website_visitor_session(
         db,
@@ -5501,6 +5531,7 @@ def post_public_live_chat(
     visitor_session.last_message_at = now
     visitor_session.last_seen_at = now
     db.commit()
+    notify_visitor_inbox(db, tenant_id, "message")
     db.refresh(message)
     return {
         "status": "success",
@@ -5659,6 +5690,7 @@ def mark_visitor_chat_read(session_id: str, request: Request, db: Session = Depe
     remaining = unread.count()
     visitor_session.unread_count = remaining
     db.commit()
+    notify_visitor_inbox(db, visitor_session.tenant_id, "read")
     return {"status": "success", "unread_count": remaining}
 
 
@@ -5707,6 +5739,7 @@ def reply_visitor_chat_session(
     )
     db.commit()
     db.refresh(message)
+    notify_visitor_inbox(db, message.tenant_id, "reply")
     return website_visitor_message_response(message, current_user.id)
 
 @app.get("/access-requests", response_model=list[PublicAccessRequestOut])

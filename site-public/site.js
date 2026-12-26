@@ -353,7 +353,9 @@
       }).catch(() => {});
     }
     document.addEventListener('visibilitychange', reportView);
-    window.addEventListener('pageshow', reportView);
+    window.addEventListener('pageshow', event => { if (event.persisted) reportView(); });
+    // Report the initial route without waiting for images and other load events.
+    reportView();
     window.setInterval(reportView, 20000);
     const poll = async (invited = false) => {
       if (polling || (!active && invited !== true) || document.hidden) return;

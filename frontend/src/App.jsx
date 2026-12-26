@@ -2,6 +2,7 @@ import { Component, lazy, Suspense, useEffect, useRef, useState, useCallback, us
 import "./App.css";
 
 import api from "./api/api";
+import { subscribeRealtime } from "./api/realtime";
 import { saveAuthenticatedUser, clearAuthenticatedUser } from "./api/auth";
 import { InternalCallProvider } from "./components/InternalCallProvider";
 import SchoolSplash from "./school/SchoolSplash";
@@ -944,10 +945,36 @@ function App() {
 
     let active = true;
     const allowedPagesForCounts = allowedPageKey.split("|");
+    let visitorTimer, visitorRevision = 0;
+    const refreshVisitorBadge = () => {
+      if (visitorTimer) return;
+      visitorTimer = setTimeout(async () => {
+        visitorTimer = null;
+        const revision = ++visitorRevision;
+        try {
+          const { data } = await api.get("/visitor-chat/sessions/unread-count");
+          if (active && revision === visitorRevision) {
+            setSidebarCounts(prev => ({ ...prev, "Website Visitors": Number(data?.unread_count || 0) }));
+          }
+        } catch {
+          // The regular sidebar refresh will retry.
+        }
+      }, 120);
+    };
+    const unsubscribeVisitors = allowedPagesForCounts.includes("Website Visitors")
+      ? subscribeRealtime(({ type }) => {
+          if (["visitor.message", "visitor.read", "realtime.ready"].includes(type)) refreshVisitorBadge();
+          if (type?.startsWith("visitor.") || type === "realtime.ready") {
+            window.dispatchEvent(new CustomEvent("erp:visitor-update", { detail: type }));
+          }
+        })
+      : null;
+    window.addEventListener("erp:visitor-badge", refreshVisitorBadge);
 
     const loadSidebarCounts = async () => {
       // Load each badge independently so one failing endpoint cannot hide
       // Shipping (or other) counts for a tenant.
+      const badgeRevision = visitorRevision;
       const nextCounts = {};
       const loadCount = async (label, loader) => {
         try {
@@ -1040,7 +1067,9 @@ function App() {
       }
 
       await Promise.all(countLoaders);
-      if (active) setSidebarCounts(nextCounts);
+      if (active) setSidebarCounts(prev => badgeRevision === visitorRevision
+        ? nextCounts
+        : { ...nextCounts, "Website Visitors": prev["Website Visitors"] });
     };
 
     const initialLoadId = setTimeout(loadSidebarCounts, 0);
@@ -1057,6 +1086,9 @@ function App() {
       active = false;
       clearTimeout(initialLoadId);
       clearInterval(intervalId);
+      clearTimeout(visitorTimer);
+      unsubscribeVisitors?.();
+      window.removeEventListener("erp:visitor-badge", refreshVisitorBadge);
       window.removeEventListener("erp:refresh-sidebar-counts", handleRefresh);
       window.removeEventListener("erp:shipping-updated", handleRefresh);
       window.removeEventListener("erp:order-updated", handleRefresh);

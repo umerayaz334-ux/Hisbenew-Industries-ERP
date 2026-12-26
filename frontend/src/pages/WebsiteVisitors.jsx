@@ -158,7 +158,7 @@ function WebsiteVisitors() {
         ++listRequest.current;
         setLive(prev => ({...prev, visitors: prev.visitors.map(row => row.session_id === sessionId ? {...row, unread_count: count} : row)}));
         setSessions(rows => rows.map(row => row.session_id === sessionId ? {...row, unread_count: count} : row));
-        window.dispatchEvent(new Event("erp:refresh-sidebar-counts"));
+        window.dispatchEvent(new Event("erp:visitor-badge"));
       }
     } catch {
       if (current()) setThreadError(loaded ? "Could not mark messages as read." : "Could not load the conversation.");
@@ -179,9 +179,21 @@ function WebsiteVisitors() {
       if (selectedSessionId) loadDetail(selectedSessionId, { quiet: true });
       loadSessions({ keepSelection: true });
     };
+    // Coalesce bursts without delaying the first change until the next poll.
+    let pending = null;
+    const onVisitorUpdate = () => {
+      if (pending || document.hidden) return;
+      pending = window.setTimeout(() => {
+        pending = null;
+        refresh();
+      }, 120);
+    };
+    window.addEventListener("erp:visitor-update", onVisitorUpdate);
     const intervalId = window.setInterval(refresh, 6000);
     document.addEventListener("visibilitychange", refresh);
     return () => {
+      window.clearTimeout(pending);
+      window.removeEventListener("erp:visitor-update", onVisitorUpdate);
       document.removeEventListener("visibilitychange", refresh);
       window.clearInterval(intervalId);
     };
@@ -268,7 +280,7 @@ function WebsiteVisitors() {
           <svg width="52" height="52" viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M5 9h38v25H21L10 42v-8H5zM14 18h20M14 25h13"/></svg>
           <h2>{viewingLive ? "Live visitors" : unread ? unread + ' unread ' + (unread === 1 ? 'conversation' : 'conversations') : 'Visitor conversations'}</h2>
           <p>{viewingLive ? "Select an IP to see the visitor’s journey." : "Select a visitor to read and reply."}</p>
-          {viewingLive && <small>Seen within 45 seconds · Updates every 6 seconds</small>}
+          {viewingLive && <small>Seen within 45 seconds · Updates automatically</small>}
           {unread > 0 && <button onClick={() => openThread(sessions.find(s => s.unread_count > 0).session_id)}>Open next unread →</button>}
         </div> : <div className="vi-thread">
           <div className="vi-contact">
