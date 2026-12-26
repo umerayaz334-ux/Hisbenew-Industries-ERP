@@ -261,7 +261,7 @@
         </header>
         <form class="chat-start">
           <strong>Start a conversation</strong>
-          <p>Enter your email to chat. Our team can see your current page and visit history.</p>
+          <p>Enter your email to chat.</p>
           <label>Email address <span>Required</span>
             <input name="visitor_email" type="email" required pattern="[^@ ]+@[^@ ]+[.][^@ ]+" autocomplete="email" maxlength="160" placeholder="you@company.com">
           </label>
