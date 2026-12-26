@@ -24,7 +24,17 @@
     const intro = signup ? 'Share your business details. We’ll send a verification link to your work email. After you verify it, our team will review the buyer access request.' : 'A few useful details help us route your inquiry to the right person.';
     return `<section class="page-main content-width"><div class="form-card"><p class="kicker kicker-dark">${signup ? 'BUYER PORTAL' : 'START A CONVERSATION'}</p><h2>${heading}</h2><p class="form-note">${intro}</p><form class="public-form" data-kind="${kind}"><div class="form-grid"><label>Full name<input name="full_name" autocomplete="name" required maxlength="120"></label><label>Business name<input name="business_name" autocomplete="organization" maxlength="160"></label><label>Work email<input type="email" name="work_email" autocomplete="email" required maxlength="160"></label><label>Phone / WhatsApp<input name="phone" autocomplete="tel" maxlength="40"></label>${signup ? '<label>Preferred username<input name="preferred_username" maxlength="80"></label><label>What do you buy?<select name="requested_workspace"><option value="buyer">Wholesale buyer</option><option value="retailer">Retailer / distributor</option><option value="brand">Brand / OEM partner</option></select></label>' : '<label>Inquiry type<select name="requested_workspace"><option>Wholesale products</option><option>OEM / private label</option><option>Product development</option><option>Other</option></select></label><label>Estimated quantity<input name="quantity" placeholder="Optional"></label>'}<label class="wide">${signup ? 'Tell us about your business' : 'Project details'}<textarea name="message" required maxlength="800" placeholder="Products, market, quantity, timing, or questions"></textarea></label><label class="wide consent"><input type="checkbox" name="consent" required><span>I agree that Hisbenew Industries may use these details to respond to my inquiry. See the <a href="/privacy">privacy notice</a>.</span></label></div><p class="form-status" hidden aria-live="polite"></p><button class="button button-dark" type="submit">${signup ? 'Send access request' : 'Send inquiry'} <b>↗</b></button><p class="form-note">${signup ? 'A team member reviews buyer requests. Portal sign-in is available after account setup.' : 'No payment is taken through this form. Prices and timing are confirmed for each inquiry.'}</p></form></div></section>`;
   };
-  const productGrid = (items, label) => `<div class="product-grid">${items.map((p) => `<a class="product-tile" href="/product/${encodeURIComponent(p.id)}"><div class="product-tile-image"><img loading="lazy" decoding="async" src="${esc(imageUrl(p.image_url))}" alt="${esc(p.name || 'Hisbenew product')}" width="520" height="520"><span>VIEW DETAILS ↗</span></div><small>${esc(String(p.category || label).toUpperCase())} · HISBENEW INDUSTRIES</small><strong>${esc(p.name || 'Wholesale product')}</strong><span class="indicative">Indicative wholesale from ${price(p.selling_price)} <em>· final quote varies</em></span></a>`).join('')}</div>`;
+  const productGrid = (items, label) => `<div class="product-grid">${items.map((p) => `<a class="product-tile" href="/product/${encodeURIComponent(p.id)}"><div class="product-tile-image"><img loading="lazy" decoding="async" ${cardPhoto(p.image_url)} alt="${esc(p.name || 'Hisbenew product')}" width="520" height="520"><span>VIEW DETAILS ↗</span></div><small>${esc(String(p.category || label).toUpperCase())} · HISBENEW INDUSTRIES</small><strong>${esc(p.name || 'Wholesale product')}</strong><span class="indicative">Indicative wholesale from ${price(p.selling_price)} <em>· final quote varies</em></span></a>`).join('')}</div>`;
+  function cardPhoto(path) {
+    const url = imageUrl(path);
+    if (!url.startsWith(API + '/static/uploads/')) return 'src="' + esc(url) + '"';
+    const sized = width => {
+      const photo = new URL(url);
+      photo.searchParams.set('w', width);
+      return esc(photo.href);
+    };
+    return 'src="' + sized(400) + '" srcset="' + sized(400) + ' 400w, ' + sized(720) + ' 720w" sizes="(max-width:760px) 75vw, 360px"';
+  }
   function imageUrl(url) { if (!url) return '/hero.webp'; return /^https?:/i.test(url) ? url : API + (url.startsWith('/') ? url : '/' + url); }
   function price(v) { const n = Number(v); return Number.isFinite(n) && n > 0 ? `US$${n.toFixed(2)}` : 'price on request'; }
   function safeProducts(data) { return (Array.isArray(data) ? data : []).filter(p => p && p.image_url && !/faire/i.test(`${p.category || ''} ${p.name || ''} ${p.notes || ''}`)); }
@@ -60,7 +70,7 @@
         const title = p.name || category;
         const quote = Number(p.selling_price)>0 ? 'From ' + price(p.selling_price) : 'Request pricing';
         return `<a class="showcase-item" href="/product/${encodeURIComponent(p.id)}">
-          <div><img loading="lazy" decoding="async" src="${esc(imageUrl(p.image_url))}" width="520" height="520" alt=""></div>
+          <div><img loading="lazy" decoding="async" ${cardPhoto(p.image_url)} width="520" height="520" alt=""></div>
           <small>${esc(category)} <b>${esc(p.article_no || '')}</b></small>
           <strong title="${esc(title)}">${esc(title)}</strong>
           <span>${quote} <i aria-hidden="true">↗</i></span>
@@ -88,7 +98,24 @@
       toggle.textContent = paused ? '▶' : 'Ⅱ';
       toggle.setAttribute('aria-label', paused ? 'Play slideshow' : 'Pause slideshow');
     }
-    function advance(direction) {
+    function prepare(index) {
+      const img = slides[index].querySelector('img');
+      if (!img.hasAttribute('src')) img.src = innerWidth <= 540 ? img.dataset.small : img.dataset.slide;
+      return img;
+    }
+    function warmNext() {
+      if (!paused && visible && !document.hidden && !navigator.connection?.saveData) prepare((position + 1) % slides.length);
+    }
+    setTimeout(warmNext, 1800);
+    let pending = 0;
+    async function advance(direction) {
+      const ticket = ++pending;
+      const img = prepare((position + direction + slides.length) % slides.length);
+      if (!img.complete) {
+        try { await img.decode(); } catch { return; }
+      }
+      if (!img.naturalWidth || ticket !== pending) return;
+      setTimeout(warmNext, 1300);
       slides[position].classList.remove('active');
       slides[position].inert = true;
       slides[position].setAttribute('aria-hidden','true');
@@ -177,7 +204,14 @@
   }
   async function loadProduct(id) { const target = document.querySelector('[data-product-detail]'); if (!target) return; try { const p = (await fetchPublicProducts()).find(item => String(item.id) === String(id)); if (!p) throw new Error(); const category = p.category || 'Featured collection'; target.innerHTML = `<div class="product-detail-img"><img src="${esc(imageUrl(p.image_url))}" alt="${esc(p.name || 'Hisbenew product')}" width="900" height="900"></div><div class="product-detail-copy"><div class="breadcrumb"><a href="/collections">Collections</a> / ${esc(category)}</div><span class="eyebrow">HISBENEW INDUSTRIES · WHOLESALE</span><h1>${esc(p.name || 'Made for your range.')}</h1><p>Discuss this product with our team for current specifications, available finishes, packaging options and wholesale quantities.</p><div class="product-attrs"><div><span>Availability</span><b>Confirm with our team</b></div><div><span>Wholesale pricing</span><b>${price(p.selling_price)} <small>indicative</small></b></div><div><span>Customization</span><b>Ask about options</b></div></div><p class="price-note">Indicative price only. Final pricing depends on quantity, finish, packaging and shipping terms.</p><a class="button button-dark" href="/request-quote?product=${encodeURIComponent(p.id)}">Request a quote <b>↗</b></a></div>`; } catch { target.innerHTML = '<div class="not-found"><h1>Product details</h1><p>This selection is unavailable right now.</p><a class="under-link" href="/collections">Browse collections <span>↗</span></a></div>'; } }
   function render() {
-    if (path === '/' || path === '/index.html') { bind(); document.title='Hisbenew Industries | Wholesale & OEM Knife Manufacturing'; bindRanges(); loadHomeCatalog(); return; }
+    if (path === '/' || path === '/index.html') { bind(); document.title='Hisbenew Industries | Wholesale & OEM Knife Manufacturing'; bindRanges();
+      const target = document.querySelector('[data-home-catalog]');
+      if (target && 'IntersectionObserver' in window) {
+        const observer = new IntersectionObserver(([entry]) => {
+          if (entry.isIntersecting) { observer.disconnect(); loadHomeCatalog(); }
+        }, { rootMargin: '850px' });
+        observer.observe(target);
+      } else loadHomeCatalog(); return; }
     if (path === '/collections' || path.startsWith('/collections/')) { const type = path.split('/')[2] || 'all', names = { all:'Wholesale knife collections', kitchen:'Kitchen & chef collection', outdoor:'Field & outdoor collection', folding:'Folding & everyday carry' }, title=names[type] || names.all; shell(`${pageHero('WHOLESALE COLLECTIONS', title, 'Compare styles and finishes, then request a quote for your quantity.')}<main class="page-main content-width"><div class="collection-filter"><a class="${type==='all'?'active':''}" href="/collections">All collections</a><a class="${type==='kitchen'?'active':''}" href="/collections/kitchen">Kitchen</a><a class="${type==='outdoor'?'active':''}" href="/collections/outdoor">Outdoor</a><a class="${type==='folding'?'active':''}" href="/collections/folding">Folding & EDC</a></div><div data-product-list data-type="${esc(type)}"><div class="collection-loading"></div></div><p class="price-note">Indicative wholesale prices are shown where available. They are planning references, not a firm offer. Final prices depend on quantity, configuration, packaging and delivery terms. Imported supplier descriptions are not displayed.</p></main>`, title, 'Browse Hisbenew wholesale product collections and request current product specifications and pricing.'); return; }
     const pages = {
       '/manufacturing': ['OEM · PRIVATE LABEL · WHOLESALE', 'A making partner for the details that matter.', 'From your established specification to a new product brief, bring the requirements and we’ll talk through materials, finish, branding and a practical production plan.', `<main class="page-main content-width"><div class="service-cards">${card('01','OEM manufacturing','Discuss your specification, components, finish and packaging with our team before planning a production run.')}${card('02','Private label','Explore brand marking and presentation options for products prepared for your market.')}${card('03','Product development','Share a reference or early idea. We can review feasibility and the next steps for samples and production.')}</div>${section('HOW WE PARTNER','A clear conversation before production','We align on the product, order quantity, quality expectations, packaging, schedule and shipping terms before confirming a quotation.')}<div class="service-cards">${card('A','Product brief','Send drawings, references, target market and must-have specifications.')}${card('B','Scope & quotation','Review feasible options, estimated quantities, price and lead-time assumptions.')}${card('C','Production planning','Confirm the agreed requirements and communication checkpoints.')}</div><div class="price-note"><strong>Pricing:</strong> We quote based on product design, order quantity, materials, finishing, packaging and delivery terms. Request a quote for a current estimate.</div><a class="button button-dark" href="/request-quote">Discuss your project <b>↗</b></a></main>`],
@@ -208,40 +242,105 @@
   }
   function mountChatWidget() {
     if (document.querySelector('.chat-widget')) return;
-    let sessionId = localStorage.getItem('hisbenew_public_chat_session');
-    if (!sessionId) { sessionId = `visitor_${crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}_${Math.random().toString(36).slice(2)}`}`; localStorage.setItem('hisbenew_public_chat_session', sessionId); }
-    const widget = document.createElement('aside'); widget.className = 'chat-widget'; widget.innerHTML = `<button class="chat-launcher" type="button" aria-expanded="false" aria-controls="public-chat-panel"><span class="chat-launcher-icon" aria-hidden="true">↗</span><span>Chat with our team</span><span class="chat-unread" hidden>0</span></button><section class="chat-panel" id="public-chat-panel" aria-label="Chat with Hisbenew" hidden><header class="chat-header"><span class="chat-brand-mark">H</span><span><strong>Hisbenew team</strong><small>Send us a message</small></span><button class="chat-close" type="button" aria-label="Close chat">×</button></header><div class="chat-intro">Have a question about products, wholesale or manufacturing? Write to us here.</div><div class="chat-messages" aria-live="polite"><p class="chat-welcome">Messages you send will appear here. Our team can reply through the ERP support inbox.</p></div><form class="chat-form"><label class="chat-contact-label">Your name <input name="visitor_name" autocomplete="name" maxlength="120" placeholder="Name (optional)"></label><label class="chat-contact-label">Email <input name="visitor_email" type="email" autocomplete="email" maxlength="160" placeholder="Email (optional)"></label><div class="chat-compose"><textarea name="message" rows="2" maxlength="2000" required placeholder="Write a message…"></textarea><button type="submit" aria-label="Send message">Send</button></div><p class="chat-status" aria-live="polite"></p></form></section>`;
+    const saved = key => { try { return localStorage.getItem('hisbenew_public_chat_' + key); } catch { return null; } };
+    const save = (key, value) => { try { localStorage.setItem('hisbenew_public_chat_' + key, value); } catch {} };
+    const sessionId = saved('session') || 'visitor_' + Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2,'0')).join('');
+    const widget = document.createElement('aside');
+    widget.className = 'chat-widget';
+    widget.innerHTML = `
+      <button class="chat-launcher" type="button" aria-expanded="false" aria-controls="public-chat-panel">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 4h16v13H10l-6 4zM8 9h8m-8 4h5"/></svg>
+        Chat with us <span class="chat-unread" aria-live="polite" hidden></span>
+      </button>
+      <section class="chat-panel" id="public-chat-panel" aria-label="Chat with Hisbenew" hidden>
+        <header class="chat-header">
+          <svg aria-hidden="true" viewBox="0 0 32 32" width="42" height="42" stroke="currentColor" stroke-width="2" fill="none"><path d="M5 18v-4a11 11 0 0 1 22 0v9q0 5-10 5M5 14h5v9H6q-2 0-2-2v-5zM27 14h-5v9h5z"/><circle cx="16" cy="28" r="1"/></svg>
+          <div><small>HISBENEW INDUSTRIES</small><strong>Talk to our team</strong></div>
+          <button class="chat-close" type="button" aria-label="Minimize chat">−</button>
+        </header>
+        <div class="chat-messages" role="log" aria-label="Conversation">
+          <div class="chat-welcome"><strong>How can we help?</strong>
+            <p>Write directly to our sales team. We’ll reply here.</p>
+            <button type="button" data-prompt="Could you quote a wholesale order for ">Wholesale pricing ↗</button>
+            <button type="button" data-prompt="Can you make a custom knife with ">Custom designs ↗</button>
+            <button type="button" data-prompt="Do you ship to ">Delivery ↗</button>
+          </div>
+        </div>
+        <form class="chat-form">
+          <details><summary>Add your contact details (optional)</summary>
+            <input aria-label="Your name" name="visitor_name" autocomplete="name" maxlength="120" placeholder="Your name">
+            <input aria-label="Email" name="visitor_email" type="email" autocomplete="email" maxlength="160" placeholder="Email for follow-up">
+          </details>
+          <div class="chat-compose"><textarea aria-label="Message" name="message" rows="2" maxlength="2000" required placeholder="Write a message…"></textarea><button type="submit">Send ↑</button></div>
+          <p class="chat-status" role="status"></p><a href="/contact">Other ways to reach us ↗</a>
+        </form>
+      </section>`;
     app.append(widget);
     const launcher = widget.querySelector('.chat-launcher'), panel = widget.querySelector('.chat-panel'), close = widget.querySelector('.chat-close'), formEl = widget.querySelector('.chat-form'), list = widget.querySelector('.chat-messages'), status = widget.querySelector('.chat-status'), unread = widget.querySelector('.chat-unread');
     const nameInput = formEl.elements.visitor_name, emailInput = formEl.elements.visitor_email;
-    nameInput.value = localStorage.getItem('hisbenew_public_chat_name') || '';
-    emailInput.value = localStorage.getItem('hisbenew_public_chat_email') || '';
-    let timer = null, lastIds = new Set(), sending = false;
+    nameInput.value = saved('name') || '';
+    emailInput.value = saved('email') || '';
+    let polling = false, sending = false, active = Boolean(saved('session'));
+    const field = formEl.elements.message;
+    widget.querySelectorAll('[data-prompt]').forEach(btn => btn.onclick = () => {
+      if (!field.value.trim()) field.value = btn.dataset.prompt;
+      field.focus();
+    });
+    field.onkeydown = e => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !matchMedia('(pointer: coarse)').matches) {
+        e.preventDefault(); formEl.requestSubmit();
+      }
+    };
+    emailInput.oninvalid = () => { formEl.querySelector('details').open = true; };
     const drawMessages = (rows) => {
-      const welcome = list.querySelector('.chat-welcome'); if (welcome) welcome.remove();
+      const welcome = list.querySelector('.chat-welcome'); if (rows.length && welcome) welcome.remove();
+      const follow = list.scrollHeight - list.scrollTop - list.clientHeight < 70;
       const previous = new Set([...list.querySelectorAll('[data-message-id]')].map(el => el.dataset.messageId));
       for (const item of rows) {
         const id = String(item.id); if (previous.has(id)) continue;
         const bubble = document.createElement('article'); bubble.className = `chat-message ${item.is_from_visitor ? 'from-visitor' : 'from-team'}`; bubble.dataset.messageId = id;
-        const who = document.createElement('small'); who.textContent = item.is_from_visitor ? 'You' : (item.sender_name || 'Hisbenew team');
+        const who = document.createElement('small'); who.textContent = item.is_from_visitor ? 'You' : 'Hisbenew team';
+        if (item.created_at) {
+          const time = new Date(item.created_at);
+          if (Number.isFinite(time.getTime())) who.textContent += ' · ' + time.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+        }
         const body = document.createElement('p'); body.textContent = item.body || '';
         bubble.append(who, body); list.append(bubble);
-        if (!item.is_from_visitor && lastIds.size && !lastIds.has(id) && panel.hidden) { unread.hidden = false; unread.textContent = String(Number(unread.textContent || 0) + 1); }
+        if (!item.is_from_visitor && panel.hidden && Number(id) > Number(saved('seen') || 0)) { unread.hidden = false; unread.textContent = String(Number(unread.textContent || 0) + 1); }
       }
-      lastIds = new Set(rows.map(row => String(row.id))); list.scrollTop = list.scrollHeight;
+      if (rows.length && !panel.hidden) save('seen', rows.at(-1).id);
+      if (follow || !previous.size) list.scrollTop = list.scrollHeight;
     };
-    const poll = async () => { try { const response = await fetch(`${API}/public-live-chat/${encodeURIComponent(sessionId)}`, { headers: { Accept: 'application/json' } }); if (!response.ok) throw new Error(); const rows = await response.json(); if (Array.isArray(rows)) drawMessages(rows); status.textContent = ''; } catch { status.textContent = 'Chat is temporarily unavailable. Please use our contact page.'; } };
-    const open = () => { panel.hidden = false; launcher.setAttribute('aria-expanded', 'true'); unread.hidden = true; unread.textContent = '0'; poll(); if (!timer) timer = window.setInterval(poll, 5000); formEl.elements.message.focus(); };
-    const shut = () => { panel.hidden = true; launcher.setAttribute('aria-expanded', 'false'); if (timer) { clearInterval(timer); timer = null; } launcher.focus(); };
-    launcher.addEventListener('click', () => panel.hidden ? open() : shut()); close.addEventListener('click', shut);
+    const poll = async () => {
+      if (polling || !active || document.hidden) return;
+      polling = true;
+      try {
+        const response = await fetch(API + '/public-live-chat/' + encodeURIComponent(sessionId) + '?tenant_slug=hisbenew', {cache:'no-store'});
+        if (!response.ok) throw new Error();
+        drawMessages(await response.json());
+        if (status.dataset.retry) { status.textContent = ''; delete status.dataset.retry; }
+      } catch {
+        if (!sending && !status.textContent) { status.textContent = 'Reconnecting…'; status.dataset.retry = '1'; }
+      } finally { polling = false; }
+    };
+    const open = () => {
+      panel.hidden = false; launcher.hidden = true; launcher.setAttribute('aria-expanded', 'true');
+      unread.hidden = true; unread.textContent = ''; list.scrollTop = list.scrollHeight;
+      poll(); field.focus({preventScroll:true});
+    };
+    const shut = () => { panel.hidden = true; launcher.hidden = false; launcher.setAttribute('aria-expanded', 'false'); launcher.focus(); };
+    widget.onkeydown = e => { if (e.key === 'Escape' && !panel.hidden) shut(); };
+    launcher.onclick = open; close.onclick = shut;
+    document.addEventListener('visibilitychange', poll);
+    window.setInterval(poll, 6000);
     formEl.addEventListener('submit', async event => {
       event.preventDefault(); if (sending) return; const message = formEl.elements.message.value.trim(); if (!message) return;
-      sending = true; const button = formEl.querySelector('button[type="submit"]'); button.disabled = true; status.textContent = 'Sending…';
+      sending = true; field.readOnly = true; delete status.dataset.retry; const button = formEl.querySelector('button[type="submit"]'); button.disabled = true; status.textContent = 'Sending…';
       const visitorName = nameInput.value.trim() || 'Website Visitor', visitorEmail = emailInput.value.trim();
-      try { const response = await fetch(`${API}/public-live-chat`, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ session_id: sessionId, visitor_name: visitorName, visitor_email: visitorEmail || null, page_path: `${location.pathname}${location.search}`, message }) }); const result = await response.json().catch(() => ({})); if (!response.ok) throw new Error(result.detail || 'Message could not be sent.');
-        localStorage.setItem('hisbenew_public_chat_name', visitorName); if (visitorEmail) localStorage.setItem('hisbenew_public_chat_email', visitorEmail); formEl.elements.message.value = ''; status.textContent = 'Sent to the Hisbenew team.'; await poll();
+      try { const response = await fetch(`${API}/public-live-chat`, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ tenant_slug: 'hisbenew', session_id: sessionId, visitor_name: visitorName, visitor_email: visitorEmail || null, page_path: location.pathname, message }) }); const result = await response.json().catch(() => ({})); if (!response.ok || !result.message_id) throw new Error('Could not confirm delivery. Check your connection.');
+        active = true; save('session', sessionId); save('name', nameInput.value.trim()); save('email', visitorEmail); formEl.querySelector('details').open = false; formEl.elements.message.value = ''; status.textContent = 'Sent. Replies appear here.'; await poll(); list.scrollTop = list.scrollHeight;
       } catch (error) { status.textContent = error.message || 'Message could not be sent. Please try again.'; }
-      finally { sending = false; button.disabled = false; }
+      finally { field.readOnly = false; sending = false; button.disabled = false; }
     });
   }
   render();

@@ -30,7 +30,13 @@ function WebsiteVisitors() {
   const [selectedSessionId, setSelectedSessionId] = useState(null);
   const [detail, setDetail] = useState(null);
   const [query, setQuery] = useState("");
-  const [draft, setDraft] = useState("");
+  const [drafts, setDrafts] = useState({});
+  const [unreadOnly, setUnreadOnly] = useState(false);
+  const draft = drafts[selectedSessionId] || "";
+  const setDraft = value => setDrafts(previous => ({ ...previous, [selectedSessionId]: value }));
+  const currentSession = useRef(null);
+  currentSession.current = selectedSessionId;
+  const visibleSessions = unreadOnly ? sessions.filter(item => item.unread_count > 0) : sessions;
   const [loadingSessions, setLoadingSessions] = useState(true);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [sending, setSending] = useState(false);
@@ -38,7 +44,7 @@ function WebsiteVisitors() {
   const messagesEndRef = useRef(null);
 
   const selectedSession = useMemo(
-    () => sessions.find((item) => item.session_id === selectedSessionId) || detail?.session || null,
+    () => sessions.find((item) => item.session_id === selectedSessionId) || (detail?.session?.session_id === selectedSessionId ? detail.session : null),
     [detail, selectedSessionId, sessions]
   );
 
@@ -65,7 +71,7 @@ function WebsiteVisitors() {
         if (keepSelection && current && nextSessions.some((item) => item.session_id === current)) {
           return current;
         }
-        return nextSessions[0]?.session_id || null;
+        return null;
       });
       setError("");
     } catch (loadError) {
@@ -84,6 +90,7 @@ function WebsiteVisitors() {
     if (!quiet) setLoadingDetail(true);
     try {
       const response = await api.get(`/visitor-chat/sessions/${encodeURIComponent(sessionId)}`);
+      if (currentSession.current !== sessionId) return;
       const nextDetail = response.data || null;
       setDetail(nextDetail);
       if (Number(nextDetail?.session?.unread_count || 0) > 0) {
@@ -93,7 +100,7 @@ function WebsiteVisitors() {
             item.session_id === sessionId ? { ...item, unread_count: 0 } : item
           )
         );
-        setDetail((current) => current ? { ...current, session: { ...current.session, unread_count: 0 } } : current);
+        setDetail((current) => current?.session?.session_id === sessionId ? { ...current, session: { ...current.session, unread_count: 0 } } : current);
       }
       setError("");
     } catch (loadError) {
@@ -110,18 +117,19 @@ function WebsiteVisitors() {
   }, [loadSessions]);
 
   useEffect(() => {
-    if (!selectedSessionId) return undefined;
-    loadDetail(selectedSessionId);
+    if (selectedSessionId) loadDetail(selectedSessionId);
     const intervalId = window.setInterval(() => {
-      loadDetail(selectedSessionId, { quiet: true });
+      if (document.hidden) return;
+      if (selectedSessionId) loadDetail(selectedSessionId, { quiet: true });
       loadSessions({ keepSelection: true });
-    }, 20000);
+    }, 8000);
     return () => window.clearInterval(intervalId);
   }, [loadDetail, loadSessions, selectedSessionId]);
 
   useEffect(() => {
     const timeoutId = window.setTimeout(() => {
-      messagesEndRef.current?.scrollIntoView({ block: "end" });
+      const pane = messagesEndRef.current?.parentElement;
+      if (pane) pane.scrollTop = pane.scrollHeight;
     }, 0);
     return () => window.clearTimeout(timeoutId);
   }, [detail?.messages?.length, selectedSessionId]);
@@ -153,8 +161,8 @@ function WebsiteVisitors() {
       <header className="website-visitors-header">
         <div>
           <span className="website-visitors-kicker">Website</span>
-          <h1>Visitor Chat</h1>
-          <p>Live website sessions, product activity, carts, and messages.</p>
+          <h1>Visitor inbox</h1>
+          <p>Reply directly to website visitors and review their product activity.</p>
         </div>
         <div className="website-visitors-stats" aria-label="Visitor stats">
           <span><strong>{sessions.length}</strong> sessions</span>
@@ -177,17 +185,21 @@ function WebsiteVisitors() {
             />
           </div>
 
+          <div className="inbox-filters">
+            <button type="button" aria-pressed={!unreadOnly} onClick={() => setUnreadOnly(false)}>All visitors</button>
+            <button type="button" aria-pressed={unreadOnly} onClick={() => setUnreadOnly(true)}>Unread ({sessions.filter(item => item.unread_count > 0).length})</button>
+          </div>
           <div className="website-visitors-list">
             {loadingSessions && sessions.length === 0 ? (
               <div className="website-visitors-empty">Loading visitors...</div>
-            ) : sessions.length === 0 ? (
-              <div className="website-visitors-empty">No website visitors yet.</div>
+            ) : visibleSessions.length === 0 ? (
+              <div className="website-visitors-empty">{unreadOnly ? "All caught up." : "No matching visitors."}</div>
             ) : (
-              sessions.map((session) => (
+              visibleSessions.map((session) => (
                 <button
                   className={`website-visitor-row ${session.session_id === selectedSessionId ? "is-active" : ""}`.trim()}
                   key={session.session_id}
-                  onClick={() => setSelectedSessionId(session.session_id)}
+                  onClick={() => { if (selectedSessionId !== session.session_id) { setDetail(null); setSelectedSessionId(session.session_id); } }}
                   type="button"
                 >
                   <span className={`website-visitor-presence ${session.is_active ? "is-online" : ""}`} />
@@ -258,7 +270,7 @@ function WebsiteVisitors() {
 
                 <div className="website-visitor-chat-panel">
                   <div className="website-visitors-section-head">
-                    <h3>Chat</h3>
+                    <h3>Conversation</h3>
                     <span>{messages.length}</span>
                   </div>
                   <div className="website-visitor-messages">
@@ -284,7 +296,14 @@ function WebsiteVisitors() {
                     <textarea
                       disabled={sending}
                       onChange={(event) => setDraft(event.target.value)}
-                      placeholder="Reply to this visitor..."
+                      aria-label="Reply to visitor"
+                      placeholder="Reply directly to this visitor…"
+                      onKeyDown={event => {
+                        if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+                          event.preventDefault();
+                          event.currentTarget.form.requestSubmit();
+                        }
+                      }}
                       rows={2}
                       value={draft}
                     />
@@ -296,7 +315,7 @@ function WebsiteVisitors() {
               </section>
             </>
           ) : (
-            <div className="website-visitors-empty is-large">Select a website visitor session.</div>
+            <div className="website-visitors-empty is-large">Choose a visitor to read messages and reply.</div>
           )}
         </main>
       </section>
