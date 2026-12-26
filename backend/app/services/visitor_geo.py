@@ -7,7 +7,7 @@ import tempfile
 from datetime import date, timedelta
 from functools import lru_cache
 from pathlib import Path
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 import maxminddb
 
@@ -27,7 +27,10 @@ def install_database():
         try:
             with tempfile.TemporaryDirectory(dir=DIRECTORY) as tmp:
                 staged = Path(tmp) / name
-                with urlopen("https://download.db-ip.com/free/" + name + ".gz", timeout=30) as response:
+                bundle = Path(os.environ.get("RUNNER_TEMP", tmp)) / "visitor-db" / (name + ".gz")
+                request = Request("https://download.db-ip.com/free/" + name + ".gz",
+                                  headers={"User-Agent": "Hisbenew-Location-Updater/1.0 (+https://hisbenew.com)"})
+                with (bundle.open("rb") if bundle.exists() else urlopen(request, timeout=30)) as response:
                     with gzip.GzipFile(fileobj=response) as source, staged.open("wb") as output:
                         shutil.copyfileobj(source, output, 1024 * 1024)
                 with maxminddb.open_database(str(staged)) as reader:
@@ -38,7 +41,7 @@ def install_database():
             print("Installed and tested", name)
             return
         except Exception as error:
-            print("IP location update unavailable:", name, type(error).__name__)
+            print("IP location update unavailable:", name, type(error).__name__, getattr(error, "code", ""))
     print("Using existing database or country headers")
 
 

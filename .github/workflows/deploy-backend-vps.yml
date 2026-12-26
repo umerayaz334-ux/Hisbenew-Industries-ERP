@@ -67,6 +67,24 @@ jobs:
       - name: Compile backend
         run: python -m py_compile app/main.py app/schemas.py app/database.py
 
+      - name: Fetch monthly DB-IP city data for offline lookups
+        continue-on-error: true
+        run: |
+          $name = "dbip-city-lite-$([DateTime]::UtcNow.ToString('yyyy-MM')).mmdb.gz"
+          $out = Join-Path $env:RUNNER_TEMP $name
+          curl.exe --fail --silent --show-error --retry 2 --max-time 120 --output "$out.part" "https://download.db-ip.com/free/$name"
+          if ($LASTEXITCODE -ne 0) { throw "City database unavailable" }
+          Move-Item -LiteralPath "$out.part" -Destination $out
+
+      - name: Stage city data for the Windows service
+        uses: actions/upload-artifact@v4
+        with:
+          name: visitor-db
+          path: ${{ runner.temp }}/dbip-city-lite-*.mmdb.gz
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: warn
+
       - name: Verify cross-company forwarding isolation and stock handling
         env:
           SKIP_DATABASE_INITIALIZATION: "1"
@@ -120,6 +138,13 @@ jobs:
           fetch-depth: 0
 
 
+
+      - name: Receive offline DB-IP data
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: visitor-db
+          path: ${{ runner.temp }}/visitor-db
 
       - name: Deploy backend
         run: .\scripts\deploy-backend.ps1
