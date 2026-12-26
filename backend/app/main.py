@@ -81,6 +81,7 @@ from .security import (
     verify_pin,
 )
 from .services.realtime import realtime_hub
+from .services.visitor_geo import locate as visitor_location
 from .services.call_voice import call_voice_hub
 from .services.printing.label_printing import LabelPrintError, list_label_printers, print_tspl_labels
 from .services.catalog.product_catalog import (
@@ -5273,6 +5274,7 @@ VISITOR_ONLINE_WINDOW = timedelta(seconds=45)
 
 def website_visitor_session_response(visitor_session: WebsiteVisitorSession) -> dict:
     now = datetime.utcnow()
+    location = visitor_location(visitor_session.ip_address)
     last_seen = visitor_session.last_seen_at or visitor_session.created_at
     active = bool(last_seen and (now - last_seen) <= VISITOR_ONLINE_WINDOW)
     return {
@@ -5282,8 +5284,10 @@ def website_visitor_session_response(visitor_session: WebsiteVisitorSession) -> 
         "visitor_name": visitor_session.visitor_name or "Website Visitor",
         "visitor_contact": visitor_session.visitor_contact,
         "ip_address": visitor_session.ip_address,
-        "country": visitor_session.country,
-        "city": visitor_session.city,
+        "country": location.get("country") or visitor_session.country,
+        "country_code": location.get("code") or visitor_session.country,
+        "region": location.get("region"),
+        "city": location.get("city") or visitor_session.city,
         "first_page_path": visitor_session.first_page_path,
         "page_path": visitor_session.page_path,
         "user_agent": visitor_session.user_agent,

@@ -46,26 +46,77 @@
     const box = document.querySelector(target); if (!box) return;
     try {
       let products = await fetchPublicProducts();
-      const rules = { kitchen: /kitchen|chef|cook|cleaver/i, outdoor: /outdoor|hunting|field|camp/i, folding: /fold|pocket|edc/i };
-      if (rules[type]) products = products.filter(p => rules[type].test(`${p.category || ''} ${p.name || ''}`));
+      if (type === 'kitchen') products = products.filter(p => ['chef','cleavers','cutters'].includes(rangeFor(p)?.key));
+      else if (ranges.some(r => r.key === type)) products = products.filter(p => rangeFor(p)?.key === type);
       if (!products.length) { box.innerHTML = '<p class="form-note">Our team is preparing this selection. Ask us for the current wholesale catalog.</p>'; return; }
       let shown = 12; const label = type === 'all' ? 'Featured collection' : type;
       const renderPage = () => { box.innerHTML = productGrid(products.slice(0, shown), label) + (shown < products.length ? `<div class="catalog-more-row"><span>Showing ${shown} of ${products.length} products</span><button class="button button-dark catalog-load-more" type="button">Load more products <b>＋</b></button></div>` : `<p class="catalog-count">Showing all ${products.length} products</p>`); box.querySelector('.catalog-load-more')?.addEventListener('click', () => { shown = Math.min(shown + 12, products.length); renderPage(); }); };
       renderPage();
     } catch { box.innerHTML = '<div class="catalog-fallback"><span>THE HISBENEW COLLECTION</span><p>We’re refreshing the live product selection. Request the current range from our team.</p><a class="under-link" href="/request-quote">Request product details <span>↗</span></a></div>'; }
   }
+  const ranges = [
+    { key: 'chef', title: 'Chef knives & sets', match: /chef|kitchen|cook|fillet/i },
+    { key: 'folding', title: 'Folding & EDC', match: /fold|pocket|edc/i },
+    { key: 'outdoor', title: 'Hunting & skinning', match: /outdoor|hunting|skinn|field|camp/i },
+    { key: 'cleavers', title: 'Cleavers', match: /cleaver/i },
+    { key: 'cutters', title: 'Ulu & pizza cutters', match: /ulu\b|pizza/i },
+    { key: 'swords', title: 'Swords', match: /sword/i }
+  ];
+  function rangeFor(p) {
+    const priority = [...ranges.slice(3), ranges[1], ranges[2], ranges[0]];
+    return priority.find(r => r.match.test(p.category)) || priority.find(r => r.match.test(p.name));
+  }
+  function chosenRanges(products, settings) {
+    const ids = Array.isArray(settings.featured_product_ids) ? settings.featured_product_ids.map(String) : [];
+    const ranked = ids.length
+      ? ids.map(id => products.find(p => String(p.id) === id)).filter(Boolean)
+      : [...products].sort((a,b) => Number(b.available_stock || 0) - Number(a.available_stock || 0));
+    const groups = [...ranges, {key:'all', title:'More from the workshop'}].map(range => ({...range, pool:[], items:[]}));
+    const seen = new Set();
+    for (const p of ranked) {
+      if (seen.has(p.image_url)) continue;
+      seen.add(p.image_url);
+      const key = rangeFor(p)?.key || 'all';
+      groups.find(group => group.key === key).pool.push(p);
+    }
+    // Give every collection a place before filling the next column.
+    let remaining = Math.min(48, Math.max(1, Number(settings.featured_limit) || 24));
+    while (remaining > 0 && groups.some(group => group.pool.length)) {
+      for (const group of groups) {
+        if (remaining && group.pool.length) {
+          group.items.push(group.pool.shift());
+          remaining--;
+        }
+      }
+    }
+    return groups.filter(group => group.items.length);
+  }
+  function bindShelf(row) {
+    const track = row.querySelector('.product-slider-track');
+    const controls = row.querySelector('.slider-controls');
+    const [prev, next] = controls.querySelectorAll('button');
+    const refresh = () => {
+      const end = track.scrollWidth - track.clientWidth;
+      controls.hidden = end <= 3;
+      prev.disabled = track.scrollLeft <= 3;
+      next.disabled = track.scrollLeft >= end - 3;
+    };
+    [prev, next].forEach((button, i) => button.onclick = () => {
+      const step = track.firstElementChild.offsetWidth + parseFloat(getComputedStyle(track).columnGap);
+      track.scrollBy({ left: i ? step : -step, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+    });
+    track.addEventListener('scroll', refresh, {passive:true});
+    window.addEventListener('resize', refresh, {passive:true});
+    refresh();
+  }
   async function loadHomeCatalog() {
     const box = document.querySelector('[data-home-catalog]'); if (!box) return;
-    const sliderControls = document.querySelector('.slider-controls'); if (sliderControls) sliderControls.hidden = true;
+
     try {
       const [all, settingsResponse] = await Promise.all([fetchPublicProducts(), fetch(`${API}/website-settings`, { headers: { Accept: 'application/json' } })]);
       const settings = settingsResponse.ok ? await settingsResponse.json() : {};
       if (settings.show_featured_products === false) { box.innerHTML = '<p class="form-note">Ask our team for current product selections and wholesale options.</p>'; return; }
-      const ids = Array.isArray(settings.featured_product_ids) ? settings.featured_product_ids.map(String) : [];
-      let featured = ids.length ? ids.map(id => all.find(p => String(p.id) === id)).filter(Boolean) : [...all].sort((a,b) => Number(b.available_stock || 0) - Number(a.available_stock || 0));
-      featured = featured.slice(0, Math.max(3, Math.min(Number(settings.featured_limit) || 6, 6)));
-      if (!featured.length) { box.innerHTML = '<p class="form-note">Our team is preparing this selection. Ask us for the current wholesale catalog.</p>'; return; }
-      box.innerHTML = '<div class="product-grid">' + featured.map(p => {
+      const card = p => {
         const category = String(p.category || 'Knife').replace(/knifes/i, 'Knives');
         const title = p.name || category;
         const quote = Number(p.selling_price)>0 ? 'From ' + price(p.selling_price) : 'Request pricing';
@@ -75,15 +126,24 @@
           <strong title="${esc(title)}">${esc(title)}</strong>
           <span>${quote} <i aria-hidden="true">↗</i></span>
         </a>`;
-      }).join('') + '</div>';
-      const track = box.querySelector('.product-grid'); track.classList.add('product-slider-track');
-      if (sliderControls) sliderControls.hidden = featured.length < 2;
-      const previous = document.querySelector('[data-slider-prev]'), next = document.querySelector('[data-slider-next]');
-      const refresh = () => { const end = track.scrollWidth - track.clientWidth - 3; if (sliderControls) sliderControls.hidden = end <= 0; if (previous) previous.disabled = track.scrollLeft <= 3; if (next) next.disabled = end <= 0 || track.scrollLeft >= end; };
-      previous?.addEventListener('click', () => track.scrollBy({ left: -(track.firstElementChild.offsetWidth + 18), behavior: 'smooth' }));
-      next?.addEventListener('click', () => track.scrollBy({ left: (track.firstElementChild.offsetWidth + 18), behavior: 'smooth' }));
-      track.addEventListener('scroll', refresh, { passive: true }); window.addEventListener('resize', refresh, { passive: true }); refresh();
-    } catch { if (sliderControls) sliderControls.hidden = true; box.innerHTML = '<div class="catalog-fallback"><span>THE HISBENEW COLLECTION</span><p>We’re refreshing the live product selection. Request the current range from our team.</p><a class="under-link" href="/request-quote">Request product details <span>↗</span></a></div>'; }
+      };
+      const groups = chosenRanges(all, settings);
+      if (!groups.length) { box.innerHTML = '<p class="form-note">Ask us for the current wholesale catalog.</p>'; return; }
+      const nav = groups.map(g => `<a href="#range-row-${g.key}">${g.title}</a>`).join('');
+      box.innerHTML = `<nav class="range-jumps" aria-label="Jump to product category">${nav}</nav>` +
+        groups.map((g, index) => `<section class="range-row" id="range-row-${g.key}" aria-labelledby="title-${g.key}">
+          <div class="range-head">
+            <h3 id="title-${g.key}"><small aria-hidden="true">${String(index+1).padStart(2,'0')}</small>${g.title}</h3>
+            <a href="/collections${g.key === 'all' ? '' : '/' + g.key}" aria-label="View all ${g.title}">View all ↗</a>
+            <div class="slider-controls" hidden><div>
+              <button type="button" aria-label="Previous in ${g.title}">←</button>
+              <button type="button" aria-label="Next in ${g.title}">→</button>
+            </div></div>
+          </div>
+          <div class="product-slider-track">${g.items.map(card).join('')}</div>
+        </section>`).join('');
+      box.querySelectorAll('.range-row').forEach(bindShelf);
+    } catch { box.innerHTML = '<div class="catalog-fallback"><span>THE HISBENEW COLLECTION</span><p>We’re refreshing the live product selection. Request the current range from our team.</p><a class="under-link" href="/request-quote">Request product details <span>↗</span></a></div>'; }
   }
   function mountMill() {
     const root = document.querySelector('.mill');
@@ -212,12 +272,12 @@
         }, { rootMargin: '850px' });
         observer.observe(target);
       } else loadHomeCatalog(); return; }
-    if (path === '/collections' || path.startsWith('/collections/')) { const type = path.split('/')[2] || 'all', names = { all:'Wholesale knife collections', kitchen:'Kitchen & chef collection', outdoor:'Field & outdoor collection', folding:'Folding & everyday carry' }, title=names[type] || names.all; shell(`${pageHero('WHOLESALE COLLECTIONS', title, 'Compare styles and finishes, then request a quote for your quantity.')}<main class="page-main content-width"><div class="collection-filter"><a class="${type==='all'?'active':''}" href="/collections">All collections</a><a class="${type==='kitchen'?'active':''}" href="/collections/kitchen">Kitchen</a><a class="${type==='outdoor'?'active':''}" href="/collections/outdoor">Outdoor</a><a class="${type==='folding'?'active':''}" href="/collections/folding">Folding & EDC</a></div><div data-product-list data-type="${esc(type)}"><div class="collection-loading"></div></div><p class="price-note">Indicative wholesale prices are shown where available. They are planning references, not a firm offer. Final prices depend on quantity, configuration, packaging and delivery terms. Imported supplier descriptions are not displayed.</p></main>`, title, 'Browse Hisbenew wholesale product collections and request current product specifications and pricing.'); return; }
+    if (path === '/collections' || path.startsWith('/collections/')) { const type = path.split('/')[2] || 'all', names = { all:'Wholesale knife collections', kitchen:'Kitchen & chef collection', outdoor:'Field & outdoor collection', folding:'Folding & everyday carry' }, title=ranges.find(r => r.key === type)?.title || names[type] || names.all; shell(`${pageHero('WHOLESALE COLLECTIONS', title, 'Compare styles and finishes, then request a quote for your quantity.')}<main class="page-main content-width"><div class="collection-filter">${[{key:'all',title:'All collections'}, ...ranges].map(r => `<a class="${type===r.key?'active':''}" href="/collections${r.key==='all'?'':'/'+r.key}">${r.title}</a>`).join('')}</div><div data-product-list data-type="${esc(type)}"><div class="collection-loading"></div></div><p class="price-note">Indicative wholesale prices are shown where available. They are planning references, not a firm offer. Final prices depend on quantity, configuration, packaging and delivery terms.</p></main>`, title, 'Browse Hisbenew wholesale product collections and request current product specifications and pricing.'); return; }
     const pages = {
       '/manufacturing': ['OEM · PRIVATE LABEL · WHOLESALE', 'A making partner for the details that matter.', 'From your established specification to a new product brief, bring the requirements and we’ll talk through materials, finish, branding and a practical production plan.', `<main class="page-main content-width"><div class="service-cards">${card('01','OEM manufacturing','Discuss your specification, components, finish and packaging with our team before planning a production run.')}${card('02','Private label','Explore brand marking and presentation options for products prepared for your market.')}${card('03','Product development','Share a reference or early idea. We can review feasibility and the next steps for samples and production.')}</div>${section('HOW WE PARTNER','A clear conversation before production','We align on the product, order quantity, quality expectations, packaging, schedule and shipping terms before confirming a quotation.')}<div class="service-cards">${card('A','Product brief','Send drawings, references, target market and must-have specifications.')}${card('B','Scope & quotation','Review feasible options, estimated quantities, price and lead-time assumptions.')}${card('C','Production planning','Confirm the agreed requirements and communication checkpoints.')}</div><div class="price-note"><strong>Pricing:</strong> We quote based on product design, order quantity, materials, finishing, packaging and delivery terms. Request a quote for a current estimate.</div><a class="button button-dark" href="/request-quote">Discuss your project <b>↗</b></a></main>`],
       '/process': ['OUR PROCESS', 'Good production begins with clarity.', 'We keep the early steps practical so both teams understand the product, assumptions and responsibilities before an order is confirmed.', `<main class="page-main content-width">${section('01 · BRIEF','Tell us what you’re looking for','Share product references or drawings, your target market, expected quantity and required packaging.')}${section('02 · REVIEW','Work through the details','We discuss feasibility, construction, materials, finish, customization and any sample review needed.')}${section('03 · QUOTE','Agree the commercial scope','Review the quotation, quantity assumptions, schedule and shipping terms. We confirm these details with you.')}${section('04 · PRODUCTION','Follow the agreed plan','Once the order is confirmed, our teams coordinate production and share updates through the agreed channel.')}${section('05 · DISPATCH','Prepare delivery details','Confirm packaging, shipment information and the documents needed for your destination.')}<a class="button button-dark" href="/request-quote">Start a conversation <b>↗</b></a></main>`],
       '/about': ['OUR STORY', 'Rooted in Wazirabad. Built around the work.', 'Hisbenew Industries works with wholesale buyers and brands looking for a direct conversation about knife products and manufacturing.', `<main class="page-main content-width">${section('OUR APPROACH','Make the brief clear. Respect the details.','We believe a strong supplier relationship is built through clear specifications, realistic planning and honest communication from the first conversation.')}${section('OUR HOME','Wazirabad, Pakistan','Wazirabad has a long tradition of skilled manufacturing. Our work connects that local experience with the needs of retailers, distributors and product brands around the world.')}${section('WHO WE WORK WITH','Retailers, distributors and product teams','Whether you are sourcing a wholesale range or exploring a private-label project, we can start by understanding your market and the quantities you have in mind.')}<a class="button button-dark" href="/contact">Meet our team <b>↗</b></a></main>`],
-      '/privacy': ['PRIVACY', 'Your information, handled with care.', 'This notice explains how information submitted through the Hisbenew Industries public website is used.', `<main class="page-main content-width">${section('INQUIRIES','Information you submit','When you send an inquiry or request buyer access, we use the details you provide to respond, verify your work email, review your request and manage business communication. Please do not submit payment card details or sensitive personal information through these forms.')}${section('CHAT','Your conversation','We use Cloudflare Web Analytics to measure traffic and page performance. From arrival, we record your IP address, pages viewed and time visible on this site to provide live support. A browser identifier connects this visit to your chat if you send a message. Your browser remembers the conversation and email on this device.')}${section('SHARING & RETENTION','Limited to business needs','We use website and ERP services to process inquiries and product information. We keep inquiry details for as long as needed to respond and maintain our business records, subject to applicable requirements.')}${section('YOUR CHOICES','Contact us about your details','You can contact Hisbenew Industries to ask about information you submitted or request correction. This notice may be updated as our services change.')}<p>For privacy questions, use our <a href="/contact">contact form</a>.</p></main>`],
+      '/privacy': ['PRIVACY', 'Your information, handled with care.', 'This notice explains how information submitted through the Hisbenew Industries public website is used.', `<main class="page-main content-width">${section('INQUIRIES','Information you submit','When you send an inquiry or request buyer access, we use the details you provide to respond, verify your work email, review your request and manage business communication. Please do not submit payment card details or sensitive personal information through these forms.')}${section('CHAT','Your conversation','We use Cloudflare Web Analytics to measure traffic and page performance. From arrival, we record your IP address, approximate location, pages viewed and time visible on this site to provide live support. A browser identifier connects this visit to your chat if you send a message. Your browser remembers the conversation and email on this device.')}${section('SHARING & RETENTION','Limited to business needs','We use website and ERP services to process inquiries and product information. We keep inquiry details for as long as needed to respond and maintain our business records, subject to applicable requirements.')}${section('YOUR CHOICES','Contact us about your details','You can contact Hisbenew Industries to ask about information you submitted or request correction. This notice may be updated as our services change.')}<p>For privacy questions, use our <a href="/contact">contact form</a>.</p></main>`],
       '/contact': ['CONTACT HISBENEW', 'Let’s start with a conversation.', 'Tell us what you’re sourcing or planning to make. Our team will follow up using the contact details you provide.', form('contact')],
       '/request-quote': ['WHOLESALE & OEM INQUIRIES', 'Tell us what you have in mind.', 'Share the product, quantity and requirements you know. We’ll use that as a starting point for a tailored discussion.', form('quote')],
       '/create-account': ['BUYER PORTAL', 'Request access to work with us.', 'Tell us about your business and the Hisbenew team will review your buyer access request.', form('signup')],
@@ -249,6 +309,7 @@
     const widget = document.createElement('aside');
     widget.className = 'chat-widget';
     widget.innerHTML = `
+      <div class="chat-invite" hidden><button type="button" class="invite-open"><strong>Hisbenew team</strong><span aria-live="polite"></span><b>Read & reply →</b></button><button type="button" class="invite-hide" aria-label="Dismiss message">×</button></div>
       <button class="chat-launcher" type="button" aria-expanded="false" aria-controls="public-chat-panel">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 4h16v13H10l-6 4zM8 9h8m-8 4h5"/></svg>
         Chat with us <span class="chat-unread" aria-live="polite" hidden></span>
@@ -284,7 +345,14 @@
       </section>`;
     app.append(widget);
     const launcher = widget.querySelector('.chat-launcher'), panel = widget.querySelector('.chat-panel'), close = widget.querySelector('.chat-close'), formEl = widget.querySelector('.chat-form'), list = widget.querySelector('.chat-messages'), status = widget.querySelector('.chat-status'), unread = widget.querySelector('.chat-unread');
+    const invite = widget.querySelector('.chat-invite');
+    invite.querySelector('.invite-hide').onclick = () => {
+      invite.hidden = true;
+      save('dismissed', invite.dataset.id);
+    };
+    invite.querySelector('.invite-open').onclick = () => launcher.click();
     const intro = widget.querySelector('.chat-start');
+    list.after(intro);
     const emailInput = intro.elements.visitor_email;
     emailInput.value = saved('email') || '';
     let polling = false, sending = false, active = Boolean(saved('session'));
@@ -300,7 +368,11 @@
     };
     function showContact(show) {
       intro.hidden = !show;
-      list.hidden = formEl.hidden = show;
+      formEl.hidden = show;
+      list.hidden = show && !list.querySelector('.chat-message');
+      panel.classList.toggle('has-invitation', show && !list.hidden);
+      intro.querySelector('p').textContent = list.hidden ? 'Enter your email to chat.' : 'Enter your email to reply.';
+      intro.querySelector('button').textContent = list.hidden ? 'Start chat →' : 'Continue to reply →';
       if (!show) list.scrollTop = list.scrollHeight;
       if (!panel.hidden) (show ? emailInput : field).focus({preventScroll:true});
     }
@@ -308,7 +380,7 @@
     intro.onsubmit = event => {
       event.preventDefault();
       showContact(false);
-      poll(true);
+      poll();
     };
     widget.querySelector('.chat-edit').onclick = () => showContact(true);
     const drawMessages = (rows) => {
@@ -326,6 +398,20 @@
         const body = document.createElement('p'); body.textContent = item.body || '';
         bubble.append(who, body); list.append(bubble);
         if (!item.is_from_visitor && panel.hidden && Number(id) > Number(saved('seen') || 0)) { unread.hidden = false; unread.textContent = String(Number(unread.textContent || 0) + 1); }
+      }
+      if (rows.length && !intro.hidden && list.hidden) {
+        list.hidden = false;
+        panel.classList.add('has-invitation');
+        intro.querySelector('p').textContent = 'Enter your email to reply.';
+        intro.querySelector('button').textContent = 'Continue to reply →';
+      }
+      const latest = rows.at(-1);
+      if (panel.hidden && latest && !latest.is_from_visitor && Number(latest.id) > Math.max(Number(saved('seen') || 0), Number(saved('dismissed') || 0))) {
+        if (invite.dataset.id !== String(latest.id)) {
+          invite.dataset.id = latest.id;
+          invite.querySelector('span').textContent = latest.body;
+        }
+        invite.hidden = false;
       }
       if (rows.length && !panel.hidden) save('seen', rows.at(-1).id);
       if (follow || !previous.size) list.scrollTop = list.scrollHeight;
@@ -349,7 +435,7 @@
           visible_seconds: Math.min(86400, Math.floor(elapsed / 1000))
         })
       }).then(response => response.json()).then(data => {
-        if (!active && data.has_messages) poll(true);
+        if (!active && data.has_messages) poll();
       }).catch(() => {});
     }
     document.addEventListener('visibilitychange', reportView);
@@ -357,8 +443,8 @@
     // Report the initial route without waiting for images and other load events.
     reportView();
     window.setInterval(reportView, 20000);
-    const poll = async (invited = false) => {
-      if (polling || (!active && invited !== true) || document.hidden) return;
+    const poll = async () => {
+      if (polling || document.hidden) return;
       polling = true;
       try {
         const response = await fetch(API + '/public-live-chat/' + encodeURIComponent(sessionId) + '?tenant_slug=hisbenew', {cache:'no-store'});
@@ -370,9 +456,12 @@
       } finally { polling = false; }
     };
     const open = () => {
+      invite.hidden = true;
+      const last = list.querySelector('.chat-message:last-child');
+      if (last) save('seen', last.dataset.messageId);
       panel.hidden = false; launcher.hidden = true; launcher.setAttribute('aria-expanded', 'true');
       unread.hidden = true; unread.textContent = ''; list.scrollTop = list.scrollHeight;
-      showContact(!intro.hidden); if (intro.hidden) poll();
+      showContact(!intro.hidden); poll();
     };
     const shut = () => { panel.hidden = true; launcher.hidden = false; launcher.setAttribute('aria-expanded', 'false'); launcher.focus(); };
     widget.onkeydown = e => { if (e.key === 'Escape' && !panel.hidden) shut(); };

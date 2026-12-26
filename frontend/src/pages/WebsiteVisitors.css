@@ -106,3 +106,8 @@
  .vi-tags .vi-moving{animation:vi-arrival .55s ease-out}
  @keyframes vi-arrival{from{transform:translateX(-5px);background:#9ae6c6}}
 }
+
+.vi-flag{display:inline-block;vertical-align:-1px;margin-right:6px;border-radius:2px;box-shadow:0 0 0 1px #0001;object-fit:cover}
+.vi .vi-credit{display:block;padding:8px 12px;border-top:1px solid var(--line);font-size:10px}
+.vi-results{flex:1}
+.vi-credit a,.vi-info small a{color:var(--accent)}

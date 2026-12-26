@@ -387,6 +387,13 @@ Invoke-Step `
 
 
 Invoke-Step `
+    -Message "Refresh offline visitor location estimates" `
+    -Action {
+        & $pythonPath (Join-Path $backendPath "app\services\visitor_geo.py")
+        if ($LASTEXITCODE -ne 0) { Write-Warning "IP location database not refreshed" }
+    }
+
+Invoke-Step `
     -Message "Apply database migrations and tenant seeds" `
     -Action {
 

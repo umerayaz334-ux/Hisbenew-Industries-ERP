@@ -350,3 +350,42 @@
 .chat-form .chat-edit{padding:0;background:none;font-size:12px;color:#51585b}
 
 .chat-panel:has(.chat-start:not([hidden])){height:auto;max-height:calc(100dvh - 34px)}
+
+/* Wholesale categories */
+.showcase .crew-heading{flex-wrap:wrap}
+.range-jumps,.range-head{display:flex;align-items:center;gap:12px}
+.range-jumps{overflow:auto;padding-bottom:8px;scrollbar-width:thin}
+.range-jumps a,.range-head a,.full-range{white-space:nowrap;font:700 14px Arial,sans-serif}
+.range-jumps a{background:#f2f3f3;border-radius:4px;padding:12px 16px;color:#242628}
+.range-jumps a:hover,.range-jumps a:focus-visible{background:#181b1d;color:white}
+.range-row{scroll-margin-top:110px;margin:34px 0 48px}
+.range-head{margin-bottom:18px;border-top:1px solid #dfe1e2;padding-top:22px}
+.range-head h3{font:800 clamp(21px,2.1vw,34px)/1.1 Arial,sans-serif;letter-spacing:-.04em;margin:0 auto 0 0}
+.range-head h3 small{display:inline-block;font:700 13px monospace;color:#b54313;margin-right:14px;vertical-align:middle}
+.range-head a,.full-range{padding:8px 0;border-bottom:2px solid var(--ember)}
+.showcase .slider-controls button{width:34px;height:34px}
+.range-row .showcase-item>div{width:100%}
+.range-row .showcase-item small{font-size:11px}
+.range-row .showcase-item strong{font-family:Arial,sans-serif}
+.collection-filter a{font-size:13px}
+@media(max-width:600px){
+ .range-head{gap:8px;flex-wrap:wrap}
+ .range-head h3 small{display:none}
+ .range-head h3{font-size:19px}
+ .range-head a{font-size:12px}
+ .range-row .slider-controls button{width:30px;height:30px;font-size:16px}
+ .range-row .slider-controls>div{gap:4px}
+ .range-row{margin:20px 0 36px}
+ .range-row .product-slider-track{grid-auto-columns:76%}
+}
+/* A visitor can read a team greeting before supplying an email. */
+.chat-invite{position:absolute;bottom:68px;right:0;width:min(310px,calc(100vw - 32px));background:white;border-radius:16px 16px 3px 16px;box-shadow:0 8px 38px #12141835;border:1px solid #d9dcdf}
+.chat-widget .invite-open{text-align:left;color:#1a1c1f;background:none;padding:16px 20px;width:100%}
+.invite-open span{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;font-weight:400;margin:7px 0 12px}
+.invite-open b{color:#aa3e0e;font-size:13px}
+.chat-widget .invite-hide{position:absolute;right:6px;top:6px;background:none;color:#43474a;width:32px;height:32px;font-size:21px}
+.chat-panel.has-invitation:has(.chat-start:not([hidden])){height:min(550px,calc(100dvh - 34px))}
+.chat-panel.has-invitation .chat-start{padding:14px 18px;gap:10px;max-height:55%}
+.chat-panel.has-invitation .chat-start strong{display:none}
+.chat-panel.has-invitation .chat-start p{margin:0}
+.chat-panel.has-invitation .chat-messages{min-height:70px}

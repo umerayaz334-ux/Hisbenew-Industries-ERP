@@ -3,6 +3,20 @@ import api from "../api/api";
 import { parseUtcLocal, formatUtcLocal } from "../utils/dateUtils";
 import "./WebsiteVisitors.css";
 
+const flags = import.meta.glob("../../node_modules/flag-icons/flags/4x3/*.svg", {
+  query: "?url&no-inline", import: "default", eager: true
+});
+function CountryFlag({ visitor }) {
+  const code = String(visitor.country_code || visitor.country || "").toLowerCase();
+  const flag = flags["../../node_modules/flag-icons/flags/4x3/" + code + ".svg"];
+  if (!flag || !/^[a-z]{2}$/.test(code)) return null;
+  return <img className="vi-flag" alt={visitor.country || code} title={visitor.country || code}
+    src={flag} width="18" height="13" loading="lazy" />;
+}
+function locationText(visitor) {
+  return [...new Set([visitor.city, visitor.region, visitor.country].filter(Boolean))].join(", ");
+}
+
 const eventLabels = {
   page_view: "Page view",
   add_to_cart: "Added to cart",
@@ -79,7 +93,7 @@ function WebsiteVisitors() {
   const currentSession = useRef(null);
   currentSession.current = selectedSessionId;
   const visibleSessions = viewingLive ? live.visitors.filter(item =>
-    [item.ip_address, item.page_path, item.visitor_contact, item.visitor_name, item.country].some(value =>
+    [item.ip_address, item.page_path, item.visitor_contact, item.visitor_name, item.country, item.region, item.city, item.country_code].some(value =>
       String(value || "").toLowerCase().includes(query.trim().toLowerCase()))
   ) : sessions.filter(item =>
     filter === "All" || item.unread_count > 0 || (filter === "Chats" && (item.last_message_at || item.last_message_preview))
@@ -261,20 +275,21 @@ function WebsiteVisitors() {
             </label>
             {['Live','Chats','Unread','All'].map(tab => <button key={tab} aria-pressed={filter === tab} onClick={() => setFilter(tab)}>{tab}{tab === 'Unread' && <b>{unread}</b>}</button>)}
           </div>
-          <div className="vi-scroll">
+          <div className="vi-scroll vi-results">
             {!visibleSessions.length && <p className="vi-empty">{loadingSessions && !sessions.length ? 'Loading visitors…' : viewingLive && live.count === 0 ? 'No visitors online right now' : filter === 'Unread' ? 'No unread conversations' : 'No matching visitors'}</p>}
             {visibleSessions.map(s => {
               const date = viewingLive ? s.last_seen_at : s.last_message_at || s.last_seen_at || s.created_at;
               return <button className="vi-row" key={s.session_id} aria-pressed={s.session_id === selectedSessionId} onClick={() => openThread(s.session_id)}>
                 <Avatar session={s}/>
-                <strong title={viewingLive ? s.ip_address : sessionDisplayName(s)}>{viewingLive ? s.ip_address || "IP unavailable" : sessionDisplayName(s)}</strong>
+                <strong title={viewingLive ? [s.ip_address, locationText(s)].filter(Boolean).join(" · ") : sessionDisplayName(s)}>{viewingLive && <CountryFlag visitor={s}/>}{viewingLive ? s.ip_address || "IP unavailable" : sessionDisplayName(s)}</strong>
                 <time title={formatUtcLocal(date)}>{stamp(date)}</time>
-                <span title={viewingLive ? s.page_path : s.last_message_preview}>{viewingLive ? s.visitor_contact || s.country || "Browsing" : s.last_message_preview || s.last_product_name || cleanPath(s.page_path)}</span>
+                <span title={viewingLive ? s.page_path : s.last_message_preview}>{viewingLive ? [s.visitor_contact, locationText(s)].filter(Boolean).join(" · ") || "Browsing" : s.last_message_preview || s.last_product_name || cleanPath(s.page_path)}</span>
                 {s.unread_count > 0 && <b>{s.unread_count}</b>}
                 <PageTags visitor={s}/>
               </button>;
             })}
           </div>
+          <small className="vi-credit">Approximate locations · <a href="https://db-ip.com/" target="_blank" rel="noopener noreferrer">IP Geolocation by DB-IP</a></small>
         </div>
         {!selectedSession ? <div className="vi-placeholder">
           <svg width="52" height="52" viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M5 9h38v25H21L10 42v-8H5zM14 18h20M14 25h13"/></svg>
@@ -333,10 +348,11 @@ function WebsiteVisitors() {
               </li>)}
             </ol>
             <h3>Visitor details</h3>
+            <small><a href="https://db-ip.com/" target="_blank" rel="noopener noreferrer">IP Geolocation by DB-IP</a></small>
             <dl>
               <div><dt>Contact</dt><dd>{selectedSession.visitor_contact || shortSessionId(selectedSession.session_id)}</dd></div>
                   <div><dt>IP</dt><dd>{selectedSession.ip_address || "Unknown"}</dd></div>
-                  <div><dt>Country</dt><dd>{selectedSession.country || selectedSession.city || "Unknown"}</dd></div>
+                  <div><dt>IP location</dt><dd><CountryFlag visitor={selectedSession}/>{locationText(selectedSession) || "Unknown"} <small>(estimated)</small></dd></div>
                   <div><dt>Current page</dt><dd>{cleanPath(selectedSession.page_path)}</dd></div>
                   <div><dt>Last product</dt><dd>{selectedSession.last_product_name || "None"}</dd></div>
                   <div><dt>Cart</dt><dd>{Number(selectedSession.cart_item_count || 0)} items</dd></div>
