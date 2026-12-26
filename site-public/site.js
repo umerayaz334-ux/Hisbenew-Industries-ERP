@@ -68,47 +68,73 @@
   }
   function chosenRanges(products, settings) {
     const ids = Array.isArray(settings.featured_product_ids) ? settings.featured_product_ids.map(String) : [];
-    const ranked = ids.length
-      ? ids.map(id => products.find(p => String(p.id) === id)).filter(Boolean)
-      : [...products].sort((a,b) => Number(b.available_stock || 0) - Number(a.available_stock || 0));
-    const groups = [...ranges, {key:'all', title:'More from the workshop'}].map(range => ({...range, pool:[], items:[]}));
+    const pins = ids.slice(0, Number(settings.featured_limit) || ids.length);
+    const groups = [...ranges, {key:'all', title:'More from the workshop'}].map(range => ({...range, items:[]}));
     const seen = new Set();
+    const ranked = [...pins.map(id => products.find(p => String(p.id) === id)).filter(Boolean),
+      ...[...products].sort((a,b) => Number(b.available_stock || 0) - Number(a.available_stock || 0))];
     for (const p of ranked) {
-      if (seen.has(p.image_url)) continue;
-      seen.add(p.image_url);
+      if (seen.has(p.id)) continue;
+      seen.add(p.id);
       const key = rangeFor(p)?.key || 'all';
-      groups.find(group => group.key === key).pool.push(p);
-    }
-    // Give every collection a place before filling the next column.
-    let remaining = Math.min(48, Math.max(1, Number(settings.featured_limit) || 24));
-    while (remaining > 0 && groups.some(group => group.pool.length)) {
-      for (const group of groups) {
-        if (remaining && group.pool.length) {
-          group.items.push(group.pool.shift());
-          remaining--;
-        }
-      }
+      groups.find(group => group.key === key).items.push(p);
     }
     return groups.filter(group => group.items.length);
   }
-  function bindShelf(row) {
+
+  function bindShelf(row, index) {
     const track = row.querySelector('.product-slider-track');
     const controls = row.querySelector('.slider-controls');
     const [prev, next] = controls.querySelectorAll('button');
-    const refresh = () => {
-      const end = track.scrollWidth - track.clientWidth;
-      controls.hidden = end <= 3;
-      prev.disabled = track.scrollLeft <= 3;
-      next.disabled = track.scrollLeft >= end - 3;
-    };
-    [prev, next].forEach((button, i) => button.onclick = () => {
+    const pause = document.createElement('button');
+    pause.type = 'button';
+    next.before(pause);
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    let paused = reduced.matches, visible = false, timer;
+    const maxScroll = () => track.scrollWidth - track.clientWidth;
+    function advance(direction) {
       const step = track.firstElementChild.offsetWidth + parseFloat(getComputedStyle(track).columnGap);
-      track.scrollBy({ left: i ? step : -step, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
-    });
-    track.addEventListener('scroll', refresh, {passive:true});
-    window.addEventListener('resize', refresh, {passive:true});
-    refresh();
+      let left = track.scrollLeft + direction * step;
+      if (direction > 0 && track.scrollLeft >= maxScroll() - 3) left = 0;
+      if (direction < 0 && track.scrollLeft <= 3) left = maxScroll();
+      track.scrollTo({left, behavior: reduced.matches ? 'instant' : 'smooth'});
+    }
+    function sync() {
+      clearTimeout(timer);
+      controls.hidden = maxScroll() <= 3;
+      pause.textContent = paused ? '▶' : 'Ⅱ';
+      pause.setAttribute('aria-label', (paused ? 'Play ' : 'Pause ') + row.querySelector('h3').lastChild.textContent);
+      if (paused || controls.hidden || !visible || document.hidden || track.matches(':focus-within') ||
+          (matchMedia('(hover:hover)').matches && track.matches(':hover'))) return;
+      timer = setTimeout(() => { advance(1); sync(); }, 4500 + index * 315);
+    }
+    prev.onclick = () => { advance(-1); sync(); };
+    next.onclick = () => { advance(1); sync(); };
+    pause.onclick = () => { paused = !paused; sync(); };
+    for (const name of ['mouseenter','mouseleave','focusin','touchend','touchcancel','scrollend']) track.addEventListener(name, sync);
+    track.addEventListener('touchstart', () => clearTimeout(timer), {passive:true});
+    track.addEventListener('focusout', () => requestAnimationFrame(sync));
+    window.addEventListener('resize', sync);
+    document.addEventListener('visibilitychange', sync);
+    reduced.addEventListener('change', () => { paused = reduced.matches; sync(); });
+    if ('IntersectionObserver' in window) new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      sync();
+    }, {threshold:0.25}).observe(track);
+    sync();
   }
+
+  const productCard = p => {
+    const category = String(p.category || 'Knife').replace(/knifes/i, 'Knives');
+    const title = p.name || category;
+    const quote = Number(p.selling_price)>0 ? 'From ' + price(p.selling_price) : 'Request pricing';
+    return `<a class="showcase-item" href="/product/${encodeURIComponent(p.id)}">
+      <div><img loading="lazy" decoding="async" ${cardPhoto(p.image_url)} width="520" height="520" alt=""></div>
+      <small>${esc(category)} <b>${esc(p.article_no || '')}</b></small>
+      <strong title="${esc(title)}">${esc(title)}</strong>
+      <span>${quote} <i aria-hidden="true">↗</i></span>
+    </a>`;
+  };
   async function loadHomeCatalog() {
     const box = document.querySelector('[data-home-catalog]'); if (!box) return;
 
@@ -116,17 +142,6 @@
       const [all, settingsResponse] = await Promise.all([fetchPublicProducts(), fetch(`${API}/website-settings`, { headers: { Accept: 'application/json' } })]);
       const settings = settingsResponse.ok ? await settingsResponse.json() : {};
       if (settings.show_featured_products === false) { box.innerHTML = '<p class="form-note">Ask our team for current product selections and wholesale options.</p>'; return; }
-      const card = p => {
-        const category = String(p.category || 'Knife').replace(/knifes/i, 'Knives');
-        const title = p.name || category;
-        const quote = Number(p.selling_price)>0 ? 'From ' + price(p.selling_price) : 'Request pricing';
-        return `<a class="showcase-item" href="/product/${encodeURIComponent(p.id)}">
-          <div><img loading="lazy" decoding="async" ${cardPhoto(p.image_url)} width="520" height="520" alt=""></div>
-          <small>${esc(category)} <b>${esc(p.article_no || '')}</b></small>
-          <strong title="${esc(title)}">${esc(title)}</strong>
-          <span>${quote} <i aria-hidden="true">↗</i></span>
-        </a>`;
-      };
       const groups = chosenRanges(all, settings);
       if (!groups.length) { box.innerHTML = '<p class="form-note">Ask us for the current wholesale catalog.</p>'; return; }
       const nav = groups.map(g => `<a href="#range-row-${g.key}">${g.title}</a>`).join('');
@@ -140,7 +155,7 @@
               <button type="button" aria-label="Next in ${g.title}">→</button>
             </div></div>
           </div>
-          <div class="product-slider-track">${g.items.map(card).join('')}</div>
+          <div class="product-slider-track">${g.items.map(productCard).join('')}</div>
         </section>`).join('');
       box.querySelectorAll('.range-row').forEach(bindShelf);
     } catch { box.innerHTML = '<div class="catalog-fallback"><span>THE HISBENEW COLLECTION</span><p>We’re refreshing the live product selection. Request the current range from our team.</p><a class="under-link" href="/request-quote">Request product details <span>↗</span></a></div>'; }
@@ -243,6 +258,7 @@
     const pf = document.querySelector('.public-form'); pf?.addEventListener('submit', submitForm);
     if (document.querySelector('[data-product-list]')) loadProducts('[data-product-list]', document.querySelector('[data-product-list]').dataset.type || 'all');
     if (path === '/product' || path.startsWith('/product/')) loadProduct(path.split('/').pop());
+    if (path === "/request-quote") prepareQuote();
     mountTeamCarousel();
     mountChatWidget();
   }
@@ -262,7 +278,117 @@
       } else { const subject = encodeURIComponent(`${data.requested_workspace || 'Website'} inquiry — ${data.full_name}`); const body = encodeURIComponent(`Name: ${data.full_name}\nBusiness: ${data.business_name || ''}\nEmail: ${data.work_email}\nPhone: ${data.phone || ''}\nQuantity: ${data.quantity || ''}\n\n${data.message}`); status.innerHTML = `Your email app is opening with the inquiry. If it doesn’t open, <a href="mailto:sales@hisbenew.com?subject=${subject}&body=${body}">email our team</a>.`; location.href = `mailto:sales@hisbenew.com?subject=${subject}&body=${body}`; }
     } catch (error) { status.className = 'form-status form-error'; status.textContent = error.message || 'Something went wrong. Please try again.'; } finally { button.disabled = false; }
   }
-  async function loadProduct(id) { const target = document.querySelector('[data-product-detail]'); if (!target) return; try { const p = (await fetchPublicProducts()).find(item => String(item.id) === String(id)); if (!p) throw new Error(); const category = p.category || 'Featured collection'; target.innerHTML = `<div class="product-detail-img"><img src="${esc(imageUrl(p.image_url))}" alt="${esc(p.name || 'Hisbenew product')}" width="900" height="900"></div><div class="product-detail-copy"><div class="breadcrumb"><a href="/collections">Collections</a> / ${esc(category)}</div><span class="eyebrow">HISBENEW INDUSTRIES · WHOLESALE</span><h1>${esc(p.name || 'Made for your range.')}</h1><p>Discuss this product with our team for current specifications, available finishes, packaging options and wholesale quantities.</p><div class="product-attrs"><div><span>Availability</span><b>Confirm with our team</b></div><div><span>Wholesale pricing</span><b>${price(p.selling_price)} <small>indicative</small></b></div><div><span>Customization</span><b>Ask about options</b></div></div><p class="price-note">Indicative price only. Final pricing depends on quantity, finish, packaging and shipping terms.</p><a class="button button-dark" href="/request-quote?product=${encodeURIComponent(p.id)}">Request a quote <b>↗</b></a></div>`; } catch { target.innerHTML = '<div class="not-found"><h1>Product details</h1><p>This selection is unavailable right now.</p><a class="under-link" href="/collections">Browse collections <span>↗</span></a></div>'; } }
+  function detailPhoto(url, width) {
+    const src = imageUrl(url);
+    if (!src.startsWith(API + '/static/uploads/')) return src;
+    const image = new URL(src);
+    image.searchParams.set('w', width);
+    return image.href;
+  }
+
+  async function loadProduct(id) {
+    const target = document.querySelector('[data-product-detail]');
+    if (!target) return;
+    try {
+      const all = await fetchPublicProducts();
+      const item = all.find(p => String(p.id) === id);
+      if (!item) throw new Error();
+      const range = rangeFor(item);
+      const category = range?.title || item.category || 'Products';
+      const collection = range ? '/collections/' + range.key : '/collections';
+      const title = item.name || category;
+      const sku = item.article_no || '#' + id;
+      const photos = [...new Set([item.image_url, ...(item.gallery_image_urls || [])].filter(Boolean))];
+      const related = all.filter(p => p.id !== item.id && rangeFor(p) === range).slice(0, 4);
+      document.title = title + ' | Hisbenew Industries';
+      target.innerHTML = `
+        <nav class="pd-path" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/collections">Catalog</a> / <a href="${collection}">${esc(category)}</a></nav>
+        <section class="pd-main">
+          <div class="pd-media">
+            <button class="pd-photo" aria-label="Enlarge product photo">
+              <img src="${esc(detailPhoto(photos[0], 900))}" width="900" height="900" fetchpriority="high" alt="${esc(title)}">
+              <span>⛶ &nbsp; Zoom</span>
+            </button>
+            ${photos.length > 1 ? `<div class="pd-thumbs">${photos.map((src,i) => `<button aria-label="Photo ${i+1}" aria-pressed="${!i}"><img src="${esc(detailPhoto(src, 140))}" alt="" width="70" height="70" loading="lazy"></button>`).join('')}</div>` : ''}
+          </div>
+          <div class="pd-info">
+            <div class="mill-tag">${esc(category)}</div>
+            <h1>${esc(title)}</h1>
+            <button class="pd-sku" type="button">Item ${esc(sku)} <span>Copy code</span></button>
+            <div class="pd-price"><strong>${Number(item.selling_price)>0 ? 'From '+price(item.selling_price) : 'Request pricing'}</strong> <span>Wholesale</span></div>
+            <p>Ask for a quote based on your quantity, finish and delivery destination.</p>
+            <form class="pd-order">
+              <label>Order quantity <input inputmode="numeric" type="number" name="quantity" placeholder="Units" min="1" max="999999"></label>
+              <button type="submit" aria-controls="public-chat-panel">Get a quote in live chat ↗</button>
+            </form>
+            <details><summary>Private label & packaging</summary><p>Tell us where you want your logo, how the item should be packed and whether you need a sample. We’ll confirm available options for ${esc(sku)}.</p></details>
+            <details><summary>Lead time & delivery</summary><p>Share your destination country, postal code and required delivery date. Our team will confirm production time and shipping options before you order.</p></details>
+          </div>
+        </section>
+        <dialog class="pd-view" aria-label="Enlarged product photo"><button aria-label="Close photo">×</button><img alt="${esc(title)}"></dialog>
+        ${related.length ? `<section class="pd-related"><div class="range-head"><h3>More in ${esc(category)}</h3><a href="${collection}">View all ↗</a></div><div class="pd-options">${related.map(productCard).join('')}</div></section>` : ''}`;
+      let selected = 0;
+      const photo = target.querySelector('.pd-photo img');
+      const thumbs = target.querySelectorAll('.pd-thumbs button');
+      thumbs.forEach((button,i) => button.onclick = () => {
+        selected = i;
+        photo.src = detailPhoto(photos[i], 900);
+        thumbs.forEach(t => t.setAttribute('aria-pressed', String(t === button)));
+      });
+      const dialog = target.querySelector('.pd-view');
+      target.querySelector('.pd-photo').onclick = () => {
+        dialog.querySelector('img').src = detailPhoto(photos[selected], 1200);
+        dialog.showModal();
+      };
+      dialog.onclick = () => dialog.close();
+      const copy = target.querySelector('.pd-sku');
+      copy.onclick = async () => {
+        try { await navigator.clipboard.writeText(String(sku)); copy.querySelector('span').textContent = 'Copied ✓'; }
+        catch { window.prompt('Copy item code', sku); }
+      };
+      const order = target.querySelector('.pd-order');
+      let previousQuote = '';
+      order.onsubmit = event => {
+        event.preventDefault();
+        const field = document.querySelector('.chat-compose textarea');
+        const units = order.elements.quantity.value;
+        const quantity = units ? units + (units === '1' ? ' unit of ' : ' units of ') : '';
+        const text = 'Could you quote ' + quantity + sku + ' and confirm the lead time?';
+        if (!field.value.trim() || field.value === previousQuote) {
+          field.value = text;
+          previousQuote = text;
+        } else if (!field.value.includes(sku) && text.length + field.value.length + 2 <= field.maxLength) {
+          field.value = text + '\n\n' + field.value;
+        }
+        document.querySelector('.chat-launcher').click();
+      };
+      document.querySelectorAll('.works-mobile, .nav-quote').forEach(link => {
+        link.onclick = event => {
+          event.preventDefault();
+          order.requestSubmit();
+        };
+      });
+    } catch {
+      target.innerHTML = '<div class="not-found"><h1>Product unavailable</h1><a class="under-link" href="/collections">Browse collections ↗</a></div>';
+    }
+  }
+
+  function prepareQuote() {
+    const params = new URLSearchParams(location.search);
+    const id = params.get('product');
+    const form = document.querySelector('form[data-kind="quote"]');
+    if (!form || !/^\d+$/.test(id)) return;
+    if (/^[1-9]\d{0,5}$/.test(params.get('quantity'))) form.elements.quantity.value = params.get('quantity');
+    const message = form.elements.message;
+    message.value = 'Please quote product #' + id + '.';
+    fetchPublicProducts().then(all => {
+      const item = all.find(p => String(p.id) === id);
+      if (item && message.value === 'Please quote product #' + id + '.') {
+        message.value = 'Please quote ' + (item.article_no || '#' + id) + ' — ' + item.name + '.';
+      }
+    }).catch(() => {});
+  }
+
   function render() {
     if (path === '/' || path === '/index.html') { bind(); document.title='Hisbenew Industries | Wholesale & OEM Knife Manufacturing'; bindRanges();
       const target = document.querySelector('[data-home-catalog]');
@@ -284,7 +410,7 @@
       '/sign-in': ['BUYER PORTAL', 'Welcome back.', 'Sign in to your Hisbenew buyer workspace to continue your conversations and order activity.', `<main class="page-main content-width"><div class="form-card"><h2>Buyer sign in</h2><p>Use the secure Hisbenew portal sign-in.</p><a class="button button-dark" href="https://app.hisbenew.com/login">Continue to buyer portal <b>↗</b></a><p class="form-note">Need access? <a href="/create-account">Request a buyer account</a>.</p></div></main>`]
     };
     if (path === '/verify-email') { const params = new URLSearchParams(location.search); const requestId = Number(params.get('request_id')); const token = params.get('token') || ''; history.replaceState(null, '', '/verify-email'); shell(`${pageHero('BUYER PORTAL','Confirm your email address.','After verification, our team will review your buyer access request.')}<main class="page-main content-width"><div class="form-card email-verify-card"><p class="form-status" data-email-verify-status aria-live="polite">Checking your verification link…</p><a class="under-link" href="/create-account">Return to buyer access <span>↗</span></a></div></main>`, 'Verify email', 'Confirm your email address for a Hisbenew buyer access request.'); verifyBuyerEmail(requestId, token); return; }
-    if (path.startsWith('/product/')) { shell(`${pageHero('PRODUCT DETAILS','A closer look at the collection.','Explore the product photo, then ask us for current details and a wholesale quote.')}<main class="page-main content-width"><div class="product-detail" data-product-detail><div class="collection-loading"></div></div></main>`, 'Product details', 'View a Hisbenew product and request a wholesale quote.'); return; }
+    if (path.startsWith('/product/')) { shell('<main class="pd" data-product-detail><div class="collection-loading"></div></main>', 'Product details', 'View a Hisbenew product and request a wholesale quote.'); return; }
     if (pages[path]) { const [kicker,title,copy,content] = pages[path]; shell(`${pageHero(kicker,title,copy)}${content}`, title, copy); return; }
     shell(`<main class="not-found"><h1>Page not found.</h1><p>Let’s get you back to the Hisbenew Industries site.</p><a class="button button-dark" href="/">Visit homepage <b>↗</b></a></main>`, 'Page not found', 'Return to the Hisbenew Industries homepage.');
   }
