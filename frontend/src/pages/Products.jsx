@@ -5,6 +5,7 @@ import { useConfirmDialog } from "../components/DialogProvider";
 import AmazonFbaInventory from "./AmazonFbaInventory";
 import "./Products.css";
 import "./Products.mobile.css";
+import "./CatalogRecord.css";
 
 const createEmptyForm = () => ({
   article_no: "",
@@ -108,6 +109,84 @@ const formatShortDate = (value) => {
     year: "numeric",
   });
 };
+
+function CatalogOverview({ product, preview }) {
+  const [index, setIndex] = useState(0);
+  const photos = [...new Set([product.image_url, ...(product.gallery_image_urls || [])].filter(Boolean))];
+  const current = photos[index] || photos[0];
+  const active = photos.indexOf(current);
+  const step = (offset) => setIndex((active + offset + photos.length) % photos.length);
+  const balances = [
+    ["Factory", product.factory_stock], ["USA", product.usa_stock],
+    ...(Number(product.front_room_stock) ? [["Front room", product.front_room_stock]] : []),
+    ["Reserved", product.reserved_stock], ["Low stock alert", product.low_stock_alert],
+  ];
+  return (
+    <div className="catalog-overview">
+      <section className="catalog-media" aria-label="Product photos" onKeyDown={(event) => {
+        if (photos.length < 2) return;
+        if (event.key === "ArrowLeft") step(-1);
+        if (event.key === "ArrowRight") step(1);
+      }}>
+        <div className="catalog-stage">
+          {current ? (
+            <button type="button" className="catalog-zoom" aria-label="Enlarge selected photo"
+              onClick={() => preview({ title: product.name, subtitle: product.article_no,
+                alt: product.name, url: getStaticUrl(current), label: "Photo " + (active + 1) + " of " + photos.length })}>
+              <img src={getStaticUrl(current, { w: 960 })} alt={product.name} />
+              <span><Icon name="eye" size={18} /></span>
+            </button>
+          ) : <span>No product photos</span>}
+          {photos.length > 1 && <>
+            <button type="button" aria-label="Previous photo" onClick={() => step(-1)}>&lsaquo;</button>
+            <button type="button" aria-label="Next photo" onClick={() => step(1)}>&rsaquo;</button>
+            <small aria-live="polite">{active + 1} / {photos.length}</small>
+          </>}
+        </div>
+        {photos.length > 1 && <div className="catalog-film">
+          {photos.map((path, i) => (
+            <button type="button" key={path} aria-pressed={active === i} aria-label={"Show photo " + (i + 1)}
+              onClick={() => setIndex(i)}>
+              <img loading="lazy" src={getStaticUrl(path, { w: 144 })} alt="" />
+            </button>
+          ))}
+        </div>}
+      </section>
+      <div className="catalog-facts">
+        <div className="catalog-prices">
+          <div>Wholesale<strong>{formatUsdCurrency(product.cost_price)}</strong></div>
+          <div>MSRP / retail<strong>{formatUsdCurrency(product.selling_price)}</strong></div>
+        </div>
+        <h3>Available stock <strong>{formatNumber(product.available_stock)}</strong></h3>
+        <dl>
+          {balances.map(([label, value]) => (
+            <div key={label}><dt>{label}</dt><dd className={value < 0 ? "is-negative" : ""}>
+              {value < 0 && "Shortfall "}{formatNumber(value)}
+            </dd></div>
+          ))}
+        </dl>
+        <dl>
+          {product.category && <div><dt>Category</dt><dd>{product.category}</dd></div>}
+          {product.unit_weight_kg > 0 && <div><dt>Unit weight</dt><dd>{product.unit_weight_kg} kg</dd></div>}
+          <div><dt>Workflow</dt><dd>{product.workflow_required ? "Required" : "Optional"}</dd></div>
+        </dl>
+      </div>
+    </div>
+  );
+}
+
+function CatalogNotes({ lines }) {
+  const [expanded, setExpanded] = useState(false);
+  const long = lines.join(" ").length > 300;
+  return <>
+    {long && !expanded ? <p>{lines.join(" ").slice(0, 280).trimEnd()}&hellip;</p> :
+      lines.map((line, i) => line.endsWith(":") && line.length < 70
+        ? <h4 key={i}>{line}</h4> : <p key={i}>{line}</p>)}
+    {long && <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+      {expanded ? "Show less" : "Read all notes"}
+    </button>}
+  </>;
+}
 
 function Icon({ name, size = 18 }) {
   const paths = {
@@ -642,6 +721,11 @@ function Products({ authenticatedUser, initialCatalogTab = "products", userRole 
     setDetailSupplyItem(null);
   };
 
+  const stockMinimum = (field) => {
+    const saved = Number(editingProduct?.[field] ?? 0);
+    return saved < 0 && Number(form[field]) === saved ? saved : 0;
+  };
+
   const handleChange = (event) => {
     const { name, value, type, checked, files } = event.target;
 
@@ -684,7 +768,7 @@ function Products({ authenticatedUser, initialCatalogTab = "products", userRole 
     payload.append("unit_weight_kg", Number(data.unit_weight_kg || 0));
     payload.append("low_stock_alert", Number(data.low_stock_alert || 0));
     payload.append("workflow_required", Boolean(data.workflow_required));
-    payload.append("gallery_image_urls", JSON.stringify(data.gallery_image_urls || []));
+
     return payload;
   };
 
@@ -2473,18 +2557,18 @@ function Products({ authenticatedUser, initialCatalogTab = "products", userRole 
           <div
             aria-labelledby="products-modal-title"
             aria-modal="true"
-            className="products-modal"
+            className="products-modal catalog-editor"
             role="dialog"
           >
             <div className="products-modal-header">
               <div>
                 <span className="products-section-label">
-                  {editingId !== null ? "Update catalog item" : "New catalog item"}
+                  {editingId !== null ? form.article_no || "Catalog" : "Catalog"}
                 </span>
                 <h2 id="products-modal-title">
                   {editingId !== null ? "Edit product" : "Add product"}
                 </h2>
-                <p>Keep product identity, stock, pricing, and files in one place.</p>
+
               </div>
               <button
                 aria-label="Close product form"
@@ -2499,12 +2583,13 @@ function Products({ authenticatedUser, initialCatalogTab = "products", userRole 
 
             <form className="products-form" onSubmit={saveProduct}>
               <div className="products-form-content">
+                <div className="catalog-fields">
                 <section className="products-form-section">
                   <div className="products-form-section-heading">
                     <span>1</span>
                     <div>
                       <h3>Product identity</h3>
-                      <p>The article information used across orders and inventory.</p>
+                      <p>Article number and name are required.</p>
                     </div>
                   </div>
                   <div className="products-field-grid">
@@ -2546,15 +2631,15 @@ function Products({ authenticatedUser, initialCatalogTab = "products", userRole 
                   <div className="products-form-section-heading">
                     <span>2</span>
                     <div>
-                      <h3>Opening stock</h3>
-                      <p>Set starting balances. Use Inventory for later stock movements.</p>
+                      <h3>{editingProduct ? "Inventory" : "Opening stock"}</h3>
+                      <p>Use Inventory to record stock movements.</p>
                     </div>
                   </div>
                   <div className="products-field-grid is-four-column">
                     <label className="products-field">
                       <span>Factory stock</span>
                       <input
-                        min="0"
+                        min={stockMinimum("factory_stock")}
                         name="factory_stock"
                         onChange={handleChange}
                         type="number"
@@ -2564,7 +2649,7 @@ function Products({ authenticatedUser, initialCatalogTab = "products", userRole 
                     <label className="products-field">
                       <span>USA stock</span>
                       <input
-                        min="0"
+                        min={stockMinimum("usa_stock")}
                         name="usa_stock"
                         onChange={handleChange}
                         type="number"
@@ -2574,7 +2659,7 @@ function Products({ authenticatedUser, initialCatalogTab = "products", userRole 
                     <label className="products-field">
                       <span>Reserved stock</span>
                       <input
-                        min="0"
+                        min={stockMinimum("reserved_stock")}
                         name="reserved_stock"
                         onChange={handleChange}
                         type="number"
@@ -2598,8 +2683,8 @@ function Products({ authenticatedUser, initialCatalogTab = "products", userRole 
                   <div className="products-form-section-heading">
                     <span>3</span>
                     <div>
-                      <h3>Pricing, weight and workflow</h3>
-                      <p>Set USD wholesale and retail pricing, one-unit shipping weight, and production behavior.</p>
+                      <h3>Pricing & shipping</h3>
+                      <p>Prices and shipping weight are per unit.</p>
                     </div>
                   </div>
                   <div className="products-field-grid">
@@ -2672,8 +2757,9 @@ function Products({ authenticatedUser, initialCatalogTab = "products", userRole 
                   </div>
                   <div className="products-field-grid">
                     <label className="products-field is-full">
-                      <span>Product notes</span>
+
                       <textarea
+                        aria-label="Product notes"
                         name="notes"
                         onChange={handleChange}
                         placeholder="Add production notes, customer requests, packing details, or exceptions"
@@ -2683,12 +2769,13 @@ function Products({ authenticatedUser, initialCatalogTab = "products", userRole 
                   </div>
                 </section>
 
-                <section className="products-form-section">
+                </div>
+                <section className="products-form-section catalog-files">
                   <div className="products-form-section-heading">
                     <span>5</span>
                     <div>
-                      <h3>Files</h3>
-                      <p>Choose a cover image, then add up to 20 more product photos.</p>
+                      <h3>Photos & files</h3>
+                      <p>The cover appears in the catalog.</p>
                     </div>
                   </div>
                   <div className="products-upload-grid">
@@ -2707,7 +2794,7 @@ function Products({ authenticatedUser, initialCatalogTab = "products", userRole 
                         </span>
                       )}
                       <span>
-                        <strong>Product image</strong>
+                        <strong>Cover photo</strong>
                         <small>{form.image_file?.name || "Choose JPG, PNG, or WEBP"}</small>
                       </span>
                     </label>
@@ -2717,7 +2804,7 @@ function Products({ authenticatedUser, initialCatalogTab = "products", userRole 
                         <div>
                           <strong>Product gallery</strong>
                           <small>
-                            {(form.gallery_image_urls || []).length + galleryFilePreviews.length} of 20 photos · angles, details, packaging, and scale
+                            {(form.gallery_image_urls || []).length + galleryFilePreviews.length} / 20 photos
                           </small>
                         </div>
                         <label className="products-gallery-add-button">
@@ -2735,7 +2822,7 @@ function Products({ authenticatedUser, initialCatalogTab = "products", userRole 
                         <div className="products-gallery-thumbnails">
                           {(form.gallery_image_urls || []).map((url, index) => (
                             <div className="products-gallery-thumbnail" key={`${url}-${index}`}>
-                              <img alt={`Product gallery ${index + 1}`} loading="lazy" src={getStaticUrl(url)} />
+                              <img alt={`Product gallery ${index + 1}`} loading="lazy" src={getStaticUrl(url, { w: 160 })} />
                               <button
                                 aria-label={`Remove product photo ${index + 1}`}
                                 onClick={() => setForm((current) => ({
@@ -2852,10 +2939,6 @@ function Products({ authenticatedUser, initialCatalogTab = "products", userRole 
       {detailProduct &&
         (() => {
           const stockStatus = getStockStatus(detailProduct);
-          const detailImageUrl = getStaticUrl(detailProduct.image_url);
-          const detailGalleryUrls = Array.isArray(detailProduct.gallery_image_urls)
-            ? detailProduct.gallery_image_urls
-            : [];
           const detailShareImageUrl = getStaticUrl(detailProduct.share_image_url);
           const detailNoteLines = getNoteLines(detailProduct.notes);
 
@@ -2869,7 +2952,7 @@ function Products({ authenticatedUser, initialCatalogTab = "products", userRole 
               <div
                 aria-labelledby="products-details-title"
                 aria-modal="true"
-                className="products-modal products-details-modal"
+                className="products-modal products-details-modal catalog-record"
                 role="dialog"
               >
                 <div className="products-modal-header">
@@ -2897,195 +2980,27 @@ function Products({ authenticatedUser, initialCatalogTab = "products", userRole 
                 </div>
 
                 <div className="products-details-content">
-                  <section className="products-details-main">
-                    <div className="products-details-media">
-                      {detailImageUrl ? (
-                        <div className="products-details-image-frame">
-                          <img loading="lazy" decoding="async"
-                            alt={detailProduct.name || detailProduct.article_no}
-                            src={detailImageUrl}
-                          />
-                          <button
-                            aria-label="View product image larger"
-                            className="products-details-image-view"
-                            onClick={() =>
-                              setProductImagePreview({
-                                alt:
-                                  detailProduct.name ||
-                                  detailProduct.article_no ||
-                                  "Product image",
-                                subtitle:
-                                  detailProduct.article_no ||
-                                  detailProduct.category ||
-                                  "Product image",
-                                title: detailProduct.name || "Product image",
-                                url: detailImageUrl,
-                                label: "Product image",
-                              })
-                            }
-                            type="button"
-                          >
-                            <Icon name="eye" size={15} />
-                          </button>
-                        </div>
-                      ) : (
-                        <span className="products-details-placeholder">
-                          <Icon name="image" size={34} />
-                        </span>
-                      )}
-                    </div>
-
-                    {detailGalleryUrls.length > 0 && (
-                      <div className="products-details-gallery">
-                        <h3>Product photos <span>{detailGalleryUrls.length + (detailImageUrl ? 1 : 0)}</span></h3>
-                        <div className="products-gallery-thumbnails">
-                          {detailImageUrl && (
-                            <button
-                              aria-label="Open cover photo"
-                              className="products-details-gallery-thumb"
-                              onClick={() => setProductImagePreview({
-                                alt: detailProduct.name || detailProduct.article_no || "Cover photo",
-                                subtitle: detailProduct.article_no || "Cover photo",
-                                title: detailProduct.name || "Cover photo",
-                                url: detailImageUrl,
-                                label: "Cover photo",
-                              })}
-                              type="button"
-                            ><img alt="Cover photo" loading="lazy" src={detailImageUrl} /></button>
-                          )}
-                          {detailGalleryUrls.map((imageUrl, index) => {
-                            const url = getStaticUrl(imageUrl);
-                            return (
-                              <button
-                                aria-label={`Open product photo ${index + 1}`}
-                                className="products-details-gallery-thumb"
-                                key={`${imageUrl}-${index}`}
-                                onClick={() => setProductImagePreview({
-                                  alt: detailProduct.name || detailProduct.article_no || `Product photo ${index + 1}`,
-                                  subtitle: detailProduct.article_no || `Photo ${index + 1}`,
-                                  title: detailProduct.name || `Product photo ${index + 1}`,
-                                  url,
-                                  label: `Photo ${index + 1}`,
-                                })}
-                                type="button"
-                              ><img alt={`Product photo ${index + 1}`} loading="lazy" src={url} /></button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
-
-                    <section className="products-details-grid">
-                      <div>
-                        <span>Factory stock</span>
-                        <strong>{formatNumber(detailProduct.factory_stock)}</strong>
-                      </div>
-                      <div>
-                        <span>USA stock</span>
-                        <strong>{formatNumber(detailProduct.usa_stock)}</strong>
-                      </div>
-                      <div>
-                        <span>Wholesale</span>
-                        <strong>{formatUsdCurrency(detailProduct.cost_price)}</strong>
-                      </div>
-                      <div>
-                        <span>MSRP / retail</span>
-                        <strong>{formatUsdCurrency(detailProduct.selling_price)}</strong>
-                      </div>
-                      <div>
-                        <span>Reserved</span>
-                        <strong>{formatNumber(detailProduct.reserved_stock)}</strong>
-                      </div>
-                      <div>
-                        <span>Available</span>
-                        <strong>{formatNumber(detailProduct.available_stock)}</strong>
-                      </div>
-                      <div>
-                        <span>Low stock alert</span>
-                        <strong>{formatNumber(detailProduct.low_stock_alert)}</strong>
-                      </div>
-                      <div>
-                        <span>Workflow</span>
-                        <strong>
-                          {detailProduct.workflow_required
-                            ? "Required"
-                            : "Not required"}
-                        </strong>
-                      </div>
+                  <CatalogOverview key={detailProduct.id} product={detailProduct} preview={setProductImagePreview} />
+                  {detailShareImageUrl && (
+                    <section className="catalog-share">
+                      <button type="button" onClick={() => setProductImagePreview({
+                        title: detailProduct.name, subtitle: detailProduct.article_no,
+                        label: "Share image", alt: "Share image", url: detailShareImageUrl,
+                      })}>
+                        <img alt="" src={getStaticUrl(detailProduct.share_image_url, { w: 120 })} />
+                        Share image
+                      </button>
+                      <button type="button" onClick={() => shareProductImage(detailShareImageUrl, detailProduct)}>
+                        <Icon name="share" size={16} /> Share
+                      </button>
+                      <button type="button" onClick={() => downloadShareImage(detailShareImageUrl, detailProduct)}>
+                        <Icon name="download" size={16} /> Download
+                      </button>
                     </section>
-                  </section>
-
-                  <section className="products-details-section products-share-image-section">
-                    <h3>Share image</h3>
-                    {detailShareImageUrl ? (
-                      <div className="products-share-image-row">
-                        <button
-                          className="products-share-image-card"
-                          onClick={() =>
-                            setProductImagePreview({
-                              alt:
-                                detailProduct.name ||
-                                detailProduct.article_no ||
-                                "Share image",
-                              subtitle:
-                                detailProduct.article_no ||
-                                detailProduct.category ||
-                                "Share image",
-                              title: detailProduct.name || "Share image",
-                              url: detailShareImageUrl,
-                              label: "Share image",
-                            })
-                          }
-                          type="button"
-                        >
-                          <img loading="lazy" decoding="async"
-                            alt={detailProduct.name || detailProduct.article_no || "Share image"}
-                            src={detailShareImageUrl}
-                          />
-                          <span>
-                            <strong>Open share image</strong>
-                            <small>{detailProduct.article_no || detailProduct.category || "Customer visual"}</small>
-                          </span>
-                        </button>
-                        <div className="products-share-image-actions">
-                          <button
-                            className="products-label-button"
-                            onClick={() =>
-                              shareProductImage(detailShareImageUrl, detailProduct)
-                            }
-                            type="button"
-                          >
-                            <Icon name="share" size={15} />
-                            Share
-                          </button>
-                          <button
-                            className="products-label-button"
-                            onClick={() =>
-                              downloadShareImage(detailShareImageUrl, detailProduct)
-                            }
-                            type="button"
-                          >
-                            <Icon name="download" size={15} />
-                            Download image
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                      <p>No share image has been added.</p>
-                    )}
-                  </section>
-
-                  <section className="products-details-section">
+                  )}
+                  <section className="catalog-notes">
                     <h3>Product notes</h3>
-                    {detailNoteLines.length > 0 ? (
-                      <ul className="products-details-note-list">
-                        {detailNoteLines.map((note, index) => (
-                          <li key={`${note}-${index}`}>{note}</li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <p>No product notes have been added.</p>
-                    )}
+                    <CatalogNotes lines={detailNoteLines} />
                     <form
                       className="products-details-note-form"
                       onSubmit={addDetailNote}
@@ -3094,7 +3009,7 @@ function Products({ authenticatedUser, initialCatalogTab = "products", userRole 
                         aria-label="Add product note"
                         disabled={savingDetailNote}
                         onChange={(event) => setDetailNoteText(event.target.value)}
-                        placeholder="Add steel gauge, handle detail, finish, packing, or production note"
+                        placeholder="Add a product or production note"
                         value={detailNoteText}
                       />
                       <button
@@ -3110,34 +3025,16 @@ function Products({ authenticatedUser, initialCatalogTab = "products", userRole 
                 </div>
 
                 <div className="products-form-footer">
-                  {(detailProduct.label_url || detailShareImageUrl) && (
+                  {detailProduct.label_url && (
                     <div className="products-details-file-actions">
-                      {detailProduct.label_url && (
-                        <button
+                      <button
                           className="products-label-button products-details-label-button"
                           onClick={() => openLabel(detailProduct.label_url)}
                           type="button"
                         >
                           <Icon name="file" size={15} />
                           Open label
-                        </button>
-                      )}
-                      {detailShareImageUrl && (
-                        <button
-                          className="products-label-button"
-                          onClick={() =>
-                            window.open(
-                              detailShareImageUrl,
-                              "_blank",
-                              "noopener,noreferrer"
-                            )
-                          }
-                          type="button"
-                        >
-                          <Icon name="image" size={15} />
-                          Open share image
-                        </button>
-                      )}
+                      </button>
                     </div>
                   )}
                   <button
