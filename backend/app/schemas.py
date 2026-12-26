@@ -23,6 +23,7 @@ class ProductCreate(BaseModel):
     name: str
     category: str | None = None
     image_url: str | None = None
+    gallery_image_urls: list[str] = Field(default_factory=list)
     share_image_url: str | None = None
     label_url: str | None = None
     options: str | None = None
@@ -41,6 +42,7 @@ class ProductCreate(BaseModel):
 class ProductOut(ProductCreate):
     id: int
     image_url: Optional[str] = None
+    gallery_image_urls: list[str] = Field(default_factory=list)
     share_image_url: Optional[str] = None
     label_url: Optional[str] = None
     available_stock: int

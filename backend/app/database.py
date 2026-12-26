@@ -1268,6 +1268,7 @@ def migrate_database():
                     "front_room_stock INTEGER DEFAULT 0 NOT NULL"
                 )
             )
+            connection.execute(text("ALTER TABLE products ADD COLUMN IF NOT EXISTS gallery_image_urls_json TEXT"))
             # Per-tenant order numbers (SQLite path mirrors this later in migrate_database).
             connection.execute(text("DROP INDEX IF EXISTS ix_orders_order_no"))
             connection.execute(text("DROP INDEX IF EXISTS orders_order_no_key"))
@@ -1982,6 +1983,10 @@ def migrate_database():
                 connection.execute(text("ALTER TABLE products ADD COLUMN image_url VARCHAR"))
                 connection.commit()
                 print("Added 'image_url' column to products table")
+            if "gallery_image_urls_json" not in columns:
+                connection.execute(text("ALTER TABLE products ADD COLUMN gallery_image_urls_json TEXT"))
+                connection.commit()
+                print("Added 'gallery_image_urls_json' column to products table")
             if "share_image_url" not in columns:
                 connection.execute(text("ALTER TABLE products ADD COLUMN share_image_url VARCHAR"))
                 connection.commit()

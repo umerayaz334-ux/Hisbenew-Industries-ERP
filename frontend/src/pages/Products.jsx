@@ -12,6 +12,8 @@ const createEmptyForm = () => ({
   category: "",
   image_url: "",
   image_file: null,
+  gallery_image_urls: [],
+  gallery_files: [],
   share_image_url: "",
   share_image_file: null,
   label_url: "",
@@ -386,6 +388,16 @@ function Products({ authenticatedUser, initialCatalogTab = "products", userRole 
     return getStaticUrl(form.share_image_url);
   }, [form.share_image_file, form.share_image_url]);
 
+  const galleryFilePreviews = useMemo(
+    () => (form.gallery_files || []).map((file) => ({ file, url: URL.createObjectURL(file) })),
+    [form.gallery_files]
+  );
+
+  useEffect(
+    () => () => galleryFilePreviews.forEach(({ url }) => URL.revokeObjectURL(url)),
+    [galleryFilePreviews]
+  );
+
   useEffect(
     () => () => {
       if (form.image_file && imagePreviewUrl) {
@@ -644,6 +656,16 @@ function Products({ authenticatedUser, initialCatalogTab = "products", userRole 
     }));
   };
 
+  const handleGalleryFilesChange = (event) => {
+    const selected = Array.from(event.target.files || []);
+    setForm((current) => {
+      const nextFiles = [...(current.gallery_files || []), ...selected];
+      const remaining = Math.max(0, 20 - (current.gallery_image_urls || []).length);
+      return { ...current, gallery_files: nextFiles.slice(0, remaining) };
+    });
+    event.target.value = "";
+  };
+
   const handleSupplyChange = (event) => {
     const { name, value } = event.target;
     setSupplyForm((current) => ({ ...current, [name]: value }));
@@ -662,6 +684,7 @@ function Products({ authenticatedUser, initialCatalogTab = "products", userRole 
     payload.append("unit_weight_kg", Number(data.unit_weight_kg || 0));
     payload.append("low_stock_alert", Number(data.low_stock_alert || 0));
     payload.append("workflow_required", Boolean(data.workflow_required));
+    payload.append("gallery_image_urls", JSON.stringify(data.gallery_image_urls || []));
     return payload;
   };
 
@@ -673,6 +696,10 @@ function Products({ authenticatedUser, initialCatalogTab = "products", userRole 
       category: product.category || "",
       image_url: product.image_url || "",
       image_file: null,
+      gallery_image_urls: Array.isArray(product.gallery_image_urls)
+        ? product.gallery_image_urls
+        : [],
+      gallery_files: [],
       share_image_url: product.share_image_url || "",
       share_image_file: null,
       label_url: product.label_url || "",
@@ -998,6 +1025,8 @@ function Products({ authenticatedUser, initialCatalogTab = "products", userRole 
     payload.append("low_stock_alert", Number(form.low_stock_alert || 0));
     payload.append("workflow_required", form.workflow_required);
     if (form.image_file) payload.append("image", form.image_file);
+    payload.append("gallery_image_urls", JSON.stringify(form.gallery_image_urls || []));
+    (form.gallery_files || []).forEach((file) => payload.append("gallery_images", file));
     if (form.share_image_file) {
       payload.append("share_image_file", form.share_image_file);
     }
@@ -2659,7 +2688,7 @@ function Products({ authenticatedUser, initialCatalogTab = "products", userRole 
                     <span>5</span>
                     <div>
                       <h3>Files</h3>
-                      <p>Add a product image and the printable label file.</p>
+                      <p>Choose a cover image, then add up to 20 more product photos.</p>
                     </div>
                   </div>
                   <div className="products-upload-grid">
@@ -2682,6 +2711,59 @@ function Products({ authenticatedUser, initialCatalogTab = "products", userRole 
                         <small>{form.image_file?.name || "Choose JPG, PNG, or WEBP"}</small>
                       </span>
                     </label>
+
+                    <div className="products-gallery-upload">
+                      <div className="products-gallery-upload-heading">
+                        <div>
+                          <strong>Product gallery</strong>
+                          <small>
+                            {(form.gallery_image_urls || []).length + galleryFilePreviews.length} of 20 photos · angles, details, packaging, and scale
+                          </small>
+                        </div>
+                        <label className="products-gallery-add-button">
+                          <Icon name="plus" size={15} /> Add photos
+                          <input
+                            accept="image/*"
+                            multiple
+                            onChange={handleGalleryFilesChange}
+                            type="file"
+                            disabled={(form.gallery_image_urls || []).length + galleryFilePreviews.length >= 20}
+                          />
+                        </label>
+                      </div>
+                      {(form.gallery_image_urls || []).length + galleryFilePreviews.length > 0 ? (
+                        <div className="products-gallery-thumbnails">
+                          {(form.gallery_image_urls || []).map((url, index) => (
+                            <div className="products-gallery-thumbnail" key={`${url}-${index}`}>
+                              <img alt={`Product gallery ${index + 1}`} loading="lazy" src={getStaticUrl(url)} />
+                              <button
+                                aria-label={`Remove product photo ${index + 1}`}
+                                onClick={() => setForm((current) => ({
+                                  ...current,
+                                  gallery_image_urls: (current.gallery_image_urls || []).filter((_, itemIndex) => itemIndex !== index),
+                                }))}
+                                type="button"
+                              >×</button>
+                            </div>
+                          ))}
+                          {galleryFilePreviews.map(({ file, url }, index) => (
+                            <div className="products-gallery-thumbnail" key={`${file.name}-${file.lastModified}-${index}`}>
+                              <img alt={`New product photo ${index + 1}`} src={url} />
+                              <button
+                                aria-label={`Remove new product photo ${index + 1}`}
+                                onClick={() => setForm((current) => ({
+                                  ...current,
+                                  gallery_files: (current.gallery_files || []).filter((_, itemIndex) => itemIndex !== index),
+                                }))}
+                                type="button"
+                              >×</button>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="products-gallery-empty">No extra photos yet. Add multiple images in one selection.</p>
+                      )}
+                    </div>
 
                     <label className="products-upload-card">
                       <input
@@ -2771,6 +2853,9 @@ function Products({ authenticatedUser, initialCatalogTab = "products", userRole 
         (() => {
           const stockStatus = getStockStatus(detailProduct);
           const detailImageUrl = getStaticUrl(detailProduct.image_url);
+          const detailGalleryUrls = Array.isArray(detailProduct.gallery_image_urls)
+            ? detailProduct.gallery_image_urls
+            : [];
           const detailShareImageUrl = getStaticUrl(detailProduct.share_image_url);
           const detailNoteLines = getNoteLines(detailProduct.notes);
 
@@ -2849,6 +2934,46 @@ function Products({ authenticatedUser, initialCatalogTab = "products", userRole 
                         </span>
                       )}
                     </div>
+
+                    {detailGalleryUrls.length > 0 && (
+                      <div className="products-details-gallery">
+                        <h3>Product photos <span>{detailGalleryUrls.length + (detailImageUrl ? 1 : 0)}</span></h3>
+                        <div className="products-gallery-thumbnails">
+                          {detailImageUrl && (
+                            <button
+                              aria-label="Open cover photo"
+                              className="products-details-gallery-thumb"
+                              onClick={() => setProductImagePreview({
+                                alt: detailProduct.name || detailProduct.article_no || "Cover photo",
+                                subtitle: detailProduct.article_no || "Cover photo",
+                                title: detailProduct.name || "Cover photo",
+                                url: detailImageUrl,
+                                label: "Cover photo",
+                              })}
+                              type="button"
+                            ><img alt="Cover photo" loading="lazy" src={detailImageUrl} /></button>
+                          )}
+                          {detailGalleryUrls.map((imageUrl, index) => {
+                            const url = getStaticUrl(imageUrl);
+                            return (
+                              <button
+                                aria-label={`Open product photo ${index + 1}`}
+                                className="products-details-gallery-thumb"
+                                key={`${imageUrl}-${index}`}
+                                onClick={() => setProductImagePreview({
+                                  alt: detailProduct.name || detailProduct.article_no || `Product photo ${index + 1}`,
+                                  subtitle: detailProduct.article_no || `Photo ${index + 1}`,
+                                  title: detailProduct.name || `Product photo ${index + 1}`,
+                                  url,
+                                  label: `Photo ${index + 1}`,
+                                })}
+                                type="button"
+                              ><img alt={`Product photo ${index + 1}`} loading="lazy" src={url} /></button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
 
                     <section className="products-details-grid">
                       <div>
