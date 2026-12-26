@@ -13474,16 +13474,21 @@ def print_local_labels_directly(payload: dict, request: Request):
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-def run_faire_product_import(content: bytes) -> dict:
+def run_faire_product_import(content: bytes, tenant_id: int) -> dict:
     import_db = SessionLocal()
     try:
+        import_db.info["tenant_id"] = tenant_id
         return import_faire_workbook(import_db, content, UPLOAD_DIR)
     finally:
         import_db.close()
 
 
 @app.post("/products/import-faire")
-async def import_faire_product_catalog(file: UploadFile = File(...)):
+async def import_faire_product_catalog(request: Request, file: UploadFile = File(...), db: Session = Depends(get_db)):
+    user = require_page_access(request, db, "Products")
+    tenant_id = tenant_scope_id_for_request(request, user)
+    if not tenant_id:
+        raise HTTPException(400, "Select a company before importing a Faire catalog.")
     filename = sanitize_upload_filename(file.filename or "faire-products.xlsx")
     if not filename.lower().endswith(".xlsx"):
         raise HTTPException(status_code=400, detail="Upload a Faire .xlsx export file.")
@@ -13492,7 +13497,7 @@ async def import_faire_product_catalog(file: UploadFile = File(...)):
     if len(content) > MAX_FAIRE_WORKBOOK_BYTES:
         raise HTTPException(status_code=400, detail="The Faire workbook is larger than 30 MB.")
     try:
-        return await asyncio.to_thread(run_faire_product_import, content)
+        return await asyncio.to_thread(run_faire_product_import, content, tenant_id)
     except ProductCatalogError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
