@@ -36,4 +36,7 @@ jobs:
           print('CHECK other',list(q("select request_method,count(*) from activity_logs where created_at>'2026-12-26 06:37:05' and request_path like '/products%' and request_path!='/products/import-faire' and tenant_id in (4,5) group by request_method")))
           print('CHECK valid',list(q("select count(*) from stock_movements where tenant_id is null and source='Faire Catalog'")))
           print('CHECK targetsku',list(q("select count(*) from products where tenant_id=6 and image_url like '%faire-%'")))
+          print('CHECK collision',[(t,i is None) for t,s,i in rows if q('select 1 from products where tenant_id=6 and lower(article_no)=lower(?)',(s,)).fetchone()])
+          print('CHECK unchanged',list(q("select count(*) "+join+"where b.id is not null and a.tenant_id in (4,5) and a.category is not b.category and a.notes is b.notes and length(a.notes)>0")))
+          print('CHECK duplicates',list(q("select count(*) from products u join products p on lower(p.article_no)=lower(u.article_no) and u.id!=p.id where u.tenant_id is null")))
           '@ | & .\.venv\Scripts\python.exe -B -
