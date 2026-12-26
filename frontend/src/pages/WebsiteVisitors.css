@@ -46,10 +46,15 @@
 .vi-contact button[aria-expanded=true]{background:#eaf6f2}
 .vi-back{display:none}
 .vi-log{flex:1;padding:20px}
-.vi-log article{margin-bottom:16px;width:fit-content;max-width:min(82%,620px);overflow-wrap:anywhere}
+.vi-log article{margin-bottom:8px;width:fit-content;max-width:min(82%,620px);overflow-wrap:anywhere}
 .vi-log article p{padding:10px 14px;margin-top:4px;background:white;border:1px solid var(--line);border-radius:4px 15px 15px;white-space:pre-wrap}
 .vi-log .outgoing{margin-left:auto}
-.vi-log .outgoing small{display:block;text-align:right}
+.vi-log .vi-stamp{
+  display:block;width:fit-content;margin:16px auto 10px;padding:4px 12px;
+  background:#e9eeef;color:#46565d;border-radius:20px;font-size:12px;
+  line-height:1.5;text-align:center;font-variant-numeric:tabular-nums
+}
+.vi-log .vi-stamp:first-child{margin-top:0}
 .vi-log .outgoing p{background:#183c36;color:white;border-color:transparent;border-radius:15px 4px 15px 15px}
 .vi form{margin:12px 16px 16px;padding:10px;background:white;border:1px solid #ced5d9;border-radius:12px}
 .vi form textarea{flex:1;resize:none;outline:none;padding:5px}

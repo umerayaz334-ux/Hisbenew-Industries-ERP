@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import api from "../api/api";
 import { parseUtcLocal, formatUtcLocal } from "../utils/dateUtils";
 import "./WebsiteVisitors.css";
@@ -252,10 +252,25 @@ function WebsiteVisitors() {
           {threadError && <div className="vi-retry" role="alert">{threadError} <button onClick={() => loadDetail(selectedSessionId)}>Retry</button></div>}
           <div className="vi-log vi-scroll" role="log" aria-label="Conversation">
             {!threadError && !messages.length && <p className="vi-empty">{loadingDetail ? 'Loading messages…' : 'No messages yet'}</p>}
-            {messages.map(m => <article className={m.from_visitor ? 'incoming' : 'outgoing'} key={m.id}>
-              <small>{m.from_visitor ? 'Visitor' : m.sender_name || 'Team'} · <time title={formatUtcLocal(m.created_at)}>{stamp(m.created_at)}</time></small>
-              <p>{m.body}</p>
-            </article>)}
+            {messages.map((m, index) => {
+              const date = parseUtcLocal(m.created_at);
+              const previous = parseUtcLocal(messages[index - 1]?.created_at);
+              const newMinute = date && (!previous || Math.floor(date.getTime() / 60000) !== Math.floor(previous.getTime() / 60000));
+              return (
+                <Fragment key={m.id}>
+                  {newMinute && (
+                    <time className="vi-stamp" dateTime={date.toISOString()} title={formatUtcLocal(m.created_at)}>
+                      {date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
+                      {" · "}
+                      {date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}
+                    </time>
+                  )}
+                  <article className={m.from_visitor ? "incoming" : "outgoing"} aria-label={m.from_visitor ? "Received" : "Sent"}>
+                    <p>{m.body}</p>
+                  </article>
+                </Fragment>
+              );
+            })}
             <div ref={messagesEndRef}/>
           </div>
           <form onSubmit={sendReply}>
