@@ -5076,6 +5076,8 @@ class PublicLiveChatPayload(BaseModel):
 
 
 class WebsiteAnalyticsHeartbeatPayload(BaseModel):
+    view_key: str | None = Field(default=None, max_length=64)
+    visible_seconds: int = Field(default=0, ge=0, le=86400)
     session_id: str
     tenant_slug: str | None = None
     visitor_name: str | None = None
@@ -5228,7 +5230,7 @@ def upsert_website_visitor_session(
     should_record_activity = False
     clean_event_type = clean_visitor_text(event_type, 80)
     if clean_event_type:
-        should_record_activity = clean_event_type != "page_view" or page_changed or is_new_session
+        should_record_activity = clean_event_type != "page_view" or page_changed or is_new_session or bool((details or {}).get("view_key"))
     if should_record_activity and clean_event_type == "page_view":
         visitor_session.page_view_count = int(visitor_session.page_view_count or 0) + 1
 
@@ -5354,6 +5356,37 @@ def post_website_analytics_heartbeat(
     tenant = public_tenant_for_slug(db, payload.tenant_slug)
     db.info["tenant_id"] = tenant.id
     client_ip = visitor_client_ip(request)
+    if payload.view_key:
+        # Only associate page timing with a conversation already started by the visitor.
+        chat = website_visitor_session_query(db, tenant.id, session_id).first()
+        if not chat or not chat.last_message_at:
+            return {"status": "ignored"}
+        path = clean_visitor_text(payload.page_path, 255)
+        recent = (
+            db.query(WebsiteVisitorActivity)
+            .filter(WebsiteVisitorActivity.tenant_id == tenant.id,
+                    WebsiteVisitorActivity.visitor_session_id == chat.id,
+                    WebsiteVisitorActivity.event_type == "page_view")
+            .order_by(WebsiteVisitorActivity.id.desc()).limit(12).all()
+        )
+        for event in recent:
+            if not event.details:
+                continue
+            info = json.loads(event.details)
+            if info.get("view_key") == payload.view_key:
+                info["seconds"] = max(info.get("seconds", 0), payload.visible_seconds)
+                event.details = json.dumps(info)
+                chat.last_seen_at = datetime.utcnow()
+                db.commit()
+                return {"status": "success"}
+        # Record a new page even on refresh or when chat started on the same path.
+        upsert_website_visitor_session(
+            db, tenant.id, session_id, page_path=path, page_title=payload.page_title,
+            product_id=payload.product_id, event_type="page_view",
+            details={"view_key": payload.view_key, "seconds": payload.visible_seconds},
+        )
+        db.commit()
+        return {"status": "success"}
     visitor_session = upsert_website_visitor_session(
         db,
         tenant.id,
@@ -5560,11 +5593,9 @@ def get_visitor_chat_session(session_id: str, request: Request, db: Session = De
         .execution_options(skip_tenant_scope=True)
         .filter(WebsiteVisitorActivity.session_id == clean_session_id)
         .order_by(WebsiteVisitorActivity.created_at.desc(), WebsiteVisitorActivity.id.desc())
-        .limit(160)
     )
-    if tenant_id is not None:
-        messages = messages.filter(WebsiteVisitorMessage.tenant_id == tenant_id)
-        activities = activities.filter(WebsiteVisitorActivity.tenant_id == tenant_id)
+    messages = messages.filter(WebsiteVisitorMessage.tenant_id == visitor_session.tenant_id)
+    activities = activities.filter(WebsiteVisitorActivity.tenant_id == visitor_session.tenant_id).limit(160)
     return {
         "session": website_visitor_session_response(visitor_session),
         "messages": [website_visitor_message_response(message, current_user.id) for message in messages.all()],
@@ -5573,7 +5604,7 @@ def get_visitor_chat_session(session_id: str, request: Request, db: Session = De
 
 
 @app.patch("/visitor-chat/sessions/{session_id}/read")
-def mark_visitor_chat_read(session_id: str, request: Request, db: Session = Depends(get_db)):
+def mark_visitor_chat_read(session_id: str, request: Request, db: Session = Depends(get_db), through_id: int | None = None):
     _, tenant_id = visitor_chat_scope(request, db)
     clean_session_id = clean_public_session_id(session_id)
     visitor_session = website_visitor_session_query(db, tenant_id, clean_session_id).first()
@@ -5588,12 +5619,13 @@ def mark_visitor_chat_read(session_id: str, request: Request, db: Session = Depe
             WebsiteVisitorMessage.read_at.is_(None),
         )
     )
-    if tenant_id is not None:
-        message_query = message_query.filter(WebsiteVisitorMessage.tenant_id == tenant_id)
-    message_query.update({WebsiteVisitorMessage.read_at: datetime.utcnow()}, synchronize_session=False)
-    visitor_session.unread_count = 0
+    unread = message_query.filter(WebsiteVisitorMessage.tenant_id == visitor_session.tenant_id)
+    seen = unread if through_id is None else unread.filter(WebsiteVisitorMessage.id <= through_id)
+    seen.update({WebsiteVisitorMessage.read_at: datetime.utcnow()}, synchronize_session=False)
+    remaining = unread.count()
+    visitor_session.unread_count = remaining
     db.commit()
-    return {"status": "success"}
+    return {"status": "success", "unread_count": remaining}
 
 
 @app.post("/visitor-chat/sessions/{session_id}/messages")
@@ -5628,7 +5660,6 @@ def reply_visitor_chat_session(
     visitor_session.message_count = int(visitor_session.message_count or 0) + 1
     visitor_session.last_message_preview = clean_body[:500]
     visitor_session.last_message_at = now
-    visitor_session.last_seen_at = now
     db.add(
         WebsiteVisitorActivity(
             tenant_id=visitor_session.tenant_id,

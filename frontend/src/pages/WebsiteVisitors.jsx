@@ -21,6 +21,10 @@ function stamp(value) {
     ? date.toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})
     : date.toLocaleDateString([], {month:"short",day:"numeric"});
 }
+function duration(seconds) {
+  const h = Math.floor(seconds / 3600), m = Math.floor(seconds / 60) % 60;
+  return (h ? h + "h " : "") + (m ? m + "m " : "") + seconds % 60 + "s";
+}
 function Avatar({session}) {
   const label = sessionDisplayName(session);
   return <i aria-hidden="true" className={session.is_active ? "vi-online" : ""}>{label.startsWith("Visitor #") ? label.slice(-2) : label.slice(0,1).toUpperCase()}</i>;
@@ -56,6 +60,9 @@ function WebsiteVisitors() {
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
+  const [threadError, setThreadError] = useState("");
+  const detailRequest = useRef(0);
+  const listRequest = useRef(0);
   const messagesEndRef = useRef(null);
 
   const selectedSession = useMemo(
@@ -75,11 +82,13 @@ function WebsiteVisitors() {
   }, [sessions]);
 
   const loadSessions = useCallback(async ({ keepSelection = true } = {}) => {
+    const ticket = ++listRequest.current;
     setLoadingSessions(true);
     try {
       const response = await api.get("/visitor-chat/sessions", {
         params: { q: query.trim() || undefined, limit: 160 },
       });
+      if (ticket !== listRequest.current) return;
       const nextSessions = Array.isArray(response.data) ? response.data : [];
       setSessions(nextSessions);
       setSelectedSessionId((current) => {
@@ -102,27 +111,31 @@ function WebsiteVisitors() {
       setDetail(null);
       return;
     }
+    if (currentSession.current !== sessionId) return;
+    const ticket = ++detailRequest.current;
+    const current = () => ticket === detailRequest.current && currentSession.current === sessionId;
     if (!quiet) setLoadingDetail(true);
+    const path = "/visitor-chat/sessions/" + encodeURIComponent(sessionId);
+    let loaded = false;
     try {
-      const response = await api.get(`/visitor-chat/sessions/${encodeURIComponent(sessionId)}`);
-      if (currentSession.current !== sessionId) return;
-      const nextDetail = response.data || null;
-      setDetail(nextDetail);
-      if (Number(nextDetail?.session?.unread_count || 0) > 0) {
-        await api.patch(`/visitor-chat/sessions/${encodeURIComponent(sessionId)}/read`);
-        setSessions((current) =>
-          current.map((item) =>
-            item.session_id === sessionId ? { ...item, unread_count: 0 } : item
-          )
-        );
-        setDetail((current) => current?.session?.session_id === sessionId ? { ...current, session: { ...current.session, unread_count: 0 } } : current);
+      const { data } = await api.get(path);
+      if (!current()) return;
+      if (data?.session?.session_id !== sessionId || !Array.isArray(data.messages)) throw new Error("Incomplete conversation");
+      setDetail(data);
+      loaded = true;
+      setThreadError("");
+      const last = data.messages.filter(m => m.from_visitor).at(-1);
+      if (!document.hidden && last && (data.session.unread_count > 0 || !last.read_at)) {
+        const result = await api.patch(path + "/read?through_id=" + last.id);
+        const count = Number(result.data?.unread_count || 0);
+        ++listRequest.current;
+        setSessions(rows => rows.map(row => row.session_id === sessionId ? {...row, unread_count: count} : row));
+        window.dispatchEvent(new Event("erp:refresh-sidebar-counts"));
       }
-      setError("");
-    } catch (loadError) {
-      console.error("Website visitor detail loading error:", loadError);
-      setError(loadError.response?.data?.detail || "Unable to load this visitor.");
+    } catch {
+      if (current()) setThreadError(loaded ? "Could not mark messages as read." : "Could not load the conversation.");
     } finally {
-      setLoadingDetail(false);
+      if (current()) setLoadingDetail(false);
     }
   }, []);
 
@@ -133,12 +146,17 @@ function WebsiteVisitors() {
 
   useEffect(() => {
     if (selectedSessionId) loadDetail(selectedSessionId);
-    const intervalId = window.setInterval(() => {
+    const refresh = () => {
       if (document.hidden) return;
       if (selectedSessionId) loadDetail(selectedSessionId, { quiet: true });
       loadSessions({ keepSelection: true });
-    }, 8000);
-    return () => window.clearInterval(intervalId);
+    };
+    const intervalId = window.setInterval(refresh, 8000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      document.removeEventListener("visibilitychange", refresh);
+      window.clearInterval(intervalId);
+    };
   }, [loadDetail, loadSessions, selectedSessionId]);
 
   useEffect(() => {
@@ -152,7 +170,7 @@ function WebsiteVisitors() {
   const sendReply = async (event) => {
     event.preventDefault();
     const body = draft.trim();
-    if (!body || !selectedSessionId || sending) return;
+    if (!body || !detail || !selectedSessionId || sending) return;
     setSending(true);
     setError("");
     try {
@@ -171,12 +189,17 @@ function WebsiteVisitors() {
   const messages = Array.isArray(detail?.messages) ? detail.messages : [];
   const activities = Array.isArray(detail?.activities) ? detail.activities : [];
 
+  const pages = activities.filter(item => item.event_type === "page_view");
+  const timed = pages.filter(item => Number.isFinite(item.details?.seconds));
+  const totalTime = timed.reduce((total, item) => total + item.details.seconds, 0);
   const [showInfo, setShowInfo] = useState(false);
   useEffect(() => { if (!selectedSessionId) setShowInfo(false); }, [selectedSessionId]);
   const openThread = id => {
     if (selectedSessionId === id) return;
+    currentSession.current = id;
     setDetail(null);
     setShowInfo(false);
+    setThreadError("");
     setSelectedSessionId(id);
   };
   const unread = sessions.filter(s => s.unread_count > 0).length;
@@ -222,12 +245,13 @@ function WebsiteVisitors() {
             <button className="vi-back" aria-label="Back to visitors" onClick={() => openThread(null)}>←</button>
             <Avatar session={selectedSession}/>
             <div><h2 title={sessionDisplayName(selectedSession)}>{sessionDisplayName(selectedSession)}</h2>
-              <small>{selectedSession.is_active ? 'Active now' : 'Offline'} · {cleanPath(selectedSession.page_path)}</small>
+              <small>{selectedSession.is_active ? 'Active now' : 'Offline'} · {cleanPath(selectedSession.page_path)}{timed.length > 0 && " · " + duration(totalTime) + " viewed"}</small>
             </div>
-            <button aria-expanded={showInfo} onClick={() => setShowInfo(!showInfo)}>{showInfo ? 'Close ×' : 'Details'}</button>
+            <button aria-expanded={showInfo} onClick={() => setShowInfo(!showInfo)}>{showInfo ? 'Close ×' : 'Journey'}</button>
           </div>
+          {threadError && <div className="vi-retry" role="alert">{threadError} <button onClick={() => loadDetail(selectedSessionId)}>Retry</button></div>}
           <div className="vi-log vi-scroll" role="log" aria-label="Conversation">
-            {!messages.length && <p className="vi-empty">{loadingDetail ? 'Loading messages…' : 'No messages yet'}</p>}
+            {!threadError && !messages.length && <p className="vi-empty">{loadingDetail ? 'Loading messages…' : 'No messages yet'}</p>}
             {messages.map(m => <article className={m.from_visitor ? 'incoming' : 'outgoing'} key={m.id}>
               <small>{m.from_visitor ? 'Visitor' : m.sender_name || 'Team'} · <time title={formatUtcLocal(m.created_at)}>{stamp(m.created_at)}</time></small>
               <p>{m.body}</p>
@@ -235,11 +259,20 @@ function WebsiteVisitors() {
             <div ref={messagesEndRef}/>
           </div>
           <form onSubmit={sendReply}>
-            <textarea rows={2} disabled={sending} value={draft} aria-label="Reply" placeholder="Write a reply…" onChange={e => setDraft(e.target.value)}
-              onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.currentTarget.form.requestSubmit(); } }}/>
-            <button disabled={!draft.trim() || sending} title="Ctrl + Enter">{sending ? 'Sending…' : 'Send ↑'}</button>
+            <textarea rows={2} disabled={sending} value={draft} aria-label="Reply" placeholder="Write a reply…  Shift+Enter for a new line" onChange={e => setDraft(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form.requestSubmit(); } }}/>
+            <button disabled={!draft.trim() || sending || !detail} title="Enter to send · Shift+Enter for a new line">{sending ? 'Sending…' : 'Send ↑'}</button>
           </form>
           {showInfo && <div className="vi-info vi-scroll" onKeyDown={e => { if (e.key === 'Escape') setShowInfo(false); }}>
+            <h3>Visitor journey</h3>
+            <p>{timed.length ? duration(totalTime) + " visible across recorded pages" : "No page timing recorded"}</p>
+            <small>Last seen {formatUtcLocal(selectedSession.last_seen_at)}</small>
+            <ol className="vi-timeline">
+              {pages.map(page => <li key={page.id}>
+                <strong>{cleanPath(page.page_path)}</strong>
+                <small>{formatUtcLocal(page.created_at)}{Number.isFinite(page.details?.seconds) && " · " + duration(page.details.seconds)}</small>
+              </li>)}
+            </ol>
             <h3>Visitor details</h3>
             <dl>
               <div><dt>Contact</dt><dd>{selectedSession.visitor_contact || shortSessionId(selectedSession.session_id)}</dd></div>
@@ -251,13 +284,13 @@ function WebsiteVisitors() {
                   <div><dt>Visits</dt><dd>{Number(selectedSession.page_view_count || 0)} pages</dd></div>
 
             </dl>
-            <h3>Activity · {activities.length}</h3>
+            <h3>Other activity · {activities.length - pages.length}</h3>
                     {loadingDetail && activities.length === 0 ? (
                       <div className="website-visitors-empty">Loading activity...</div>
-                    ) : activities.length === 0 ? (
+                    ) : activities.length === pages.length ? (
                       <div className="website-visitors-empty">No activity recorded.</div>
                     ) : (
-                      activities.map((activity) => (
+                      activities.filter(item => item.event_type !== "page_view").map((activity) => (
                         <article className={`website-visitor-activity is-${activity.event_type || "event"}`} key={activity.id}>
                           <span />
                           <div>

@@ -73,3 +73,11 @@
  .vi-tools input,.vi form textarea{font-size:16px}
 }
 @media(max-width:760px){.vi{height:calc(100dvh - 68px);padding:10px}}
+
+.vi-retry{display:flex;gap:12px;background:#fff4ed;font-size:13px}
+.vi-retry button{text-decoration:underline}
+.vi-info .vi-timeline{padding:0 0 0 14px;margin:18px 4px 24px;border-left:2px solid #cee6dd;list-style:none}
+.vi-timeline li{position:relative;padding-bottom:14px;font-size:13px}
+.vi-timeline li:last-child{padding-bottom:0}
+.vi-timeline li:before{content:"";position:absolute;left:-19px;top:6px;width:8px;height:8px;border-radius:50%;background:var(--accent)}
+.vi-timeline small{display:block;margin-top:3px}
