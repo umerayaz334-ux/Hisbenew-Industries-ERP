@@ -5422,6 +5422,15 @@ def post_public_live_chat(
     db.info["tenant_id"] = tenant_id
     clean_name = clean_visitor_text(payload.visitor_name, 120) or "Website Visitor"
     clean_contact = clean_visitor_text(payload.visitor_contact or payload.visitor_email, 255)
+    if tenant.slug == DEFAULT_TENANT_SLUG:
+        email = (payload.visitor_email or "").strip()
+        if len(email) <= 254 and re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+            clean_contact = email
+        else:
+            existing = website_visitor_session_query(db, tenant_id, session_id).first()
+            if not existing or not existing.last_message_at:
+                raise HTTPException(status_code=422, detail="Enter an email address to start a chat.")
+            clean_contact = existing.visitor_contact
     client_ip = visitor_client_ip(request)
     visitor_session = upsert_website_visitor_session(
         db,

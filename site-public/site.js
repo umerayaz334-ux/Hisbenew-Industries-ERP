@@ -258,6 +258,18 @@
           <div><small>HISBENEW INDUSTRIES</small><strong>Talk to our team</strong></div>
           <button class="chat-close" type="button" aria-label="Minimize chat">−</button>
         </header>
+        <form class="chat-start">
+          <strong>Start a conversation</strong>
+          <p>Enter your email so our team can follow up if you leave the chat.</p>
+          <label>Email address <span>Required</span>
+            <input name="visitor_email" type="email" required pattern="[^@ ]+@[^@ ]+[.][^@ ]+" autocomplete="email" maxlength="160" placeholder="you@company.com">
+          </label>
+          <label>Name <span>Optional</span>
+            <input name="visitor_name" autocomplete="name" maxlength="120" placeholder="Your name">
+          </label>
+          <button type="submit">Start chat →</button>
+          <a href="/contact">Other ways to reach us ↗</a>
+        </form>
         <div class="chat-messages" role="log" aria-label="Conversation">
           <div class="chat-welcome"><strong>How can we help?</strong>
             <p>Write directly to our sales team. We’ll reply here.</p>
@@ -267,17 +279,15 @@
           </div>
         </div>
         <form class="chat-form">
-          <details><summary>Add your contact details (optional)</summary>
-            <input aria-label="Your name" name="visitor_name" autocomplete="name" maxlength="120" placeholder="Your name">
-            <input aria-label="Email" name="visitor_email" type="email" autocomplete="email" maxlength="160" placeholder="Email for follow-up">
-          </details>
+          <button class="chat-edit" type="button">Edit contact details</button>
           <div class="chat-compose"><textarea aria-label="Message" name="message" rows="2" maxlength="2000" required placeholder="Write a message…"></textarea><button type="submit">Send ↑</button></div>
           <p class="chat-status" role="status"></p><a href="/contact">Other ways to reach us ↗</a>
         </form>
       </section>`;
     app.append(widget);
     const launcher = widget.querySelector('.chat-launcher'), panel = widget.querySelector('.chat-panel'), close = widget.querySelector('.chat-close'), formEl = widget.querySelector('.chat-form'), list = widget.querySelector('.chat-messages'), status = widget.querySelector('.chat-status'), unread = widget.querySelector('.chat-unread');
-    const nameInput = formEl.elements.visitor_name, emailInput = formEl.elements.visitor_email;
+    const intro = widget.querySelector('.chat-start');
+    const nameInput = intro.elements.visitor_name, emailInput = intro.elements.visitor_email;
     nameInput.value = saved('name') || '';
     emailInput.value = saved('email') || '';
     let polling = false, sending = false, active = Boolean(saved('session'));
@@ -291,7 +301,19 @@
         e.preventDefault(); formEl.requestSubmit();
       }
     };
-    emailInput.oninvalid = () => { formEl.querySelector('details').open = true; };
+    function showContact(show) {
+      intro.hidden = !show;
+      list.hidden = formEl.hidden = show;
+      if (!show) list.scrollTop = list.scrollHeight;
+      if (!panel.hidden) (show ? emailInput : field).focus({preventScroll:true});
+    }
+    showContact(!active || !emailInput.validity.valid);
+    intro.onsubmit = event => {
+      event.preventDefault();
+      showContact(false);
+      poll();
+    };
+    widget.querySelector('.chat-edit').onclick = () => showContact(true);
     const drawMessages = (rows) => {
       const welcome = list.querySelector('.chat-welcome'); if (rows.length && welcome) welcome.remove();
       const follow = list.scrollHeight - list.scrollTop - list.clientHeight < 70;
@@ -326,7 +348,7 @@
     const open = () => {
       panel.hidden = false; launcher.hidden = true; launcher.setAttribute('aria-expanded', 'true');
       unread.hidden = true; unread.textContent = ''; list.scrollTop = list.scrollHeight;
-      poll(); field.focus({preventScroll:true});
+      showContact(!intro.hidden); if (intro.hidden) poll();
     };
     const shut = () => { panel.hidden = true; launcher.hidden = false; launcher.setAttribute('aria-expanded', 'false'); launcher.focus(); };
     widget.onkeydown = e => { if (e.key === 'Escape' && !panel.hidden) shut(); };
@@ -334,11 +356,11 @@
     document.addEventListener('visibilitychange', poll);
     window.setInterval(poll, 6000);
     formEl.addEventListener('submit', async event => {
-      event.preventDefault(); if (sending) return; const message = formEl.elements.message.value.trim(); if (!message) return;
+      event.preventDefault(); if (sending || !intro.hidden || !emailInput.validity.valid) return; const message = formEl.elements.message.value.trim(); if (!message) return;
       sending = true; field.readOnly = true; delete status.dataset.retry; const button = formEl.querySelector('button[type="submit"]'); button.disabled = true; status.textContent = 'Sending…';
       const visitorName = nameInput.value.trim() || 'Website Visitor', visitorEmail = emailInput.value.trim();
       try { const response = await fetch(`${API}/public-live-chat`, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ tenant_slug: 'hisbenew', session_id: sessionId, visitor_name: visitorName, visitor_email: visitorEmail || null, page_path: location.pathname, message }) }); const result = await response.json().catch(() => ({})); if (!response.ok || !result.message_id) throw new Error('Could not confirm delivery. Check your connection.');
-        active = true; save('session', sessionId); save('name', nameInput.value.trim()); save('email', visitorEmail); formEl.querySelector('details').open = false; formEl.elements.message.value = ''; status.textContent = 'Sent. Replies appear here.'; await poll(); list.scrollTop = list.scrollHeight;
+        active = true; save('session', sessionId); save('name', nameInput.value.trim()); save('email', visitorEmail); formEl.elements.message.value = ''; status.textContent = 'Sent. Replies appear here.'; await poll(); list.scrollTop = list.scrollHeight;
       } catch (error) { status.textContent = error.message || 'Message could not be sent. Please try again.'; }
       finally { field.readOnly = false; sending = false; button.disabled = false; }
     });

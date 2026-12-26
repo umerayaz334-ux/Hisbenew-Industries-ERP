@@ -175,6 +175,8 @@ export default function WebsiteCatalog() {
     }
   };
 
+  const needsChatEmail = !websiteTenantSlug || websiteTenantSlug.toLowerCase() === "hisbenew";
+  const chatEmailRef = useRef(null);
   const fetchChatMessages = useCallback(async () => {
     if (!chatSessionId) return;
     try {
@@ -220,6 +222,10 @@ export default function WebsiteCatalog() {
     const text = (customText || chatDraft).trim();
     if (!text || chatSending) return;
 
+    if (needsChatEmail && chatMessages.length === 0 && !chatEmailRef.current?.reportValidity()) {
+      setChatDraft(text);
+      return;
+    }
     const visitorName = chatVisitorName.trim() || "Website Visitor";
     if (chatVisitorName) localStorage.setItem("hisbenew_chat_name", chatVisitorName);
     if (chatVisitorEmail) localStorage.setItem("hisbenew_chat_email", chatVisitorEmail);
@@ -1831,8 +1837,12 @@ export default function WebsiteCatalog() {
                     onChange={(e) => setChatVisitorName(e.target.value)}
                   />
                   <input
-                    type="text"
-                    placeholder="Your Email / Phone (Optional)"
+                    ref={chatEmailRef}
+                    type={needsChatEmail ? "email" : "text"}
+                    required={needsChatEmail}
+                    pattern={needsChatEmail ? "[^@ ]+@[^@ ]+[.][^@ ]+" : undefined}
+                    maxLength={254}
+                    placeholder={needsChatEmail ? "Email (required)" : "Your Email / Phone (Optional)"}
                     value={chatVisitorEmail}
                     onChange={(e) => setChatVisitorEmail(e.target.value)}
                   />

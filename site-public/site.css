@@ -338,3 +338,13 @@
 .chat-message.from-team small{font-weight:700;color:#475160}
 .chat-widget button:focus-visible,.chat-widget summary:focus-visible{outline:3px solid #f98043;outline-offset:2px}
 @media(prefers-reduced-motion:no-preference){.chat-panel{animation:openChat .2s ease-out}@keyframes openChat{from{opacity:0;transform:translateY(10px)}}}
+
+.chat-start{padding:24px;overflow:auto;display:grid;gap:16px}
+.chat-start strong{font-size:21px;letter-spacing:-.6px}
+.chat-start p{margin:-10px 0 2px;color:#51585b}
+.chat-start label{font-weight:700;font-size:13px}
+.chat-start span{float:right;font-size:11px;font-weight:400;color:#5e656b}
+.chat-start input{display:block;width:100%;padding:12px;margin-top:6px;font:16px Arial;border:1px solid #bcc3ca;border-radius:9px}
+.chat-start button{padding:14px;border-radius:10px;background:#ff803e;color:#141618}
+.chat-start a{text-align:center;font-size:13px;text-decoration:underline}
+.chat-form .chat-edit{padding:0;background:none;font-size:12px;color:#51585b}
