@@ -102,6 +102,7 @@ class Product(Base):
     name = Column(String, nullable=False)
     category = Column(String, nullable=True)
     image_url = Column(String, nullable=True)
+    gallery_image_urls_json = Column(Text, nullable=True)
     share_image_url = Column(String, nullable=True)
     label_url = Column(String, nullable=True)
     options = Column(Text, nullable=True)

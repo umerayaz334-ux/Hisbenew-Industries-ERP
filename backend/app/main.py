@@ -2014,6 +2014,7 @@ async def create_product(
     low_stock_alert: int = Form(...),
     workflow_required: bool = Form(...),
     image: UploadFile = File(None),  # <-- receive file here
+    gallery_images: list[UploadFile] = File(default=[]),
     share_image_file: UploadFile = File(None),
     label_file: UploadFile = File(None),
     db: Session = Depends(get_db),
@@ -2027,6 +2028,10 @@ async def create_product(
     image_url = None
     if image:
         image_url = save_uploaded_file(image)
+
+    if len(gallery_images) > 20:
+        raise HTTPException(status_code=400, detail="A product can have up to 20 gallery images.")
+    gallery_image_urls = [save_uploaded_file(upload) for upload in gallery_images if upload.filename]
 
     share_image_url = None
     if share_image_file:
@@ -2052,6 +2057,7 @@ async def create_product(
         low_stock_alert=low_stock_alert,
         workflow_required=workflow_required,
         image_url=image_url,
+        gallery_image_urls_json=json.dumps(gallery_image_urls),
         share_image_url=share_image_url,
         label_url=label_url,
     )
@@ -3526,6 +3532,12 @@ def erase_production_data(db: Session, counts: dict[str, int]) -> None:
 def erase_product_data(db: Session, counts: dict[str, int], file_urls: set[str]) -> None:
     for product in db.query(Product).all():
         collect_static_upload_urls(file_urls, product.image_url, product.share_image_url, product.label_url)
+        try:
+            gallery_urls = json.loads(product.gallery_image_urls_json or "[]")
+        except (TypeError, ValueError):
+            gallery_urls = []
+        if isinstance(gallery_urls, list):
+            collect_static_upload_urls(file_urls, *gallery_urls)
 
     delete_query_rows(db.query(SupplierOrderItem), counts, "supplier_order_items")
     delete_query_rows(db.query(WorkflowStep), counts, "workflow_steps")
@@ -7252,12 +7264,20 @@ def privacy_stored_customer_name(
 
 
 def product_response(product: Product):
+    try:
+        gallery_image_urls = json.loads(product.gallery_image_urls_json or "[]")
+    except (TypeError, ValueError):
+        gallery_image_urls = []
+    if not isinstance(gallery_image_urls, list):
+        gallery_image_urls = []
+    gallery_image_urls = [url for url in gallery_image_urls if isinstance(url, str)]
     return {
         "id": product.id,
         "article_no": product.article_no,
         "name": product.name,
         "category": product.category,
         "image_url": product.image_url,
+        "gallery_image_urls": gallery_image_urls,
         "share_image_url": product.share_image_url,
         "label_url": product.label_url,
         "options": product.options,
@@ -7288,12 +7308,27 @@ def public_website_product_response(product: Product):
         if opt_path.exists():
             img_url = f"/static/optimized/{stem}.webp"
 
+    try:
+        gallery_image_urls = json.loads(product.gallery_image_urls_json or "[]")
+    except (TypeError, ValueError):
+        gallery_image_urls = []
+    if not isinstance(gallery_image_urls, list):
+        gallery_image_urls = []
+    optimized_gallery_urls = []
+    for gallery_url in gallery_image_urls:
+        if isinstance(gallery_url, str) and gallery_url.startswith("/static/uploads/"):
+            gallery_stem = Path(gallery_url).stem
+            optimized_path = Path(STATIC_DIR) / "optimized" / f"{gallery_stem}.webp"
+            optimized_gallery_urls.append(
+                f"/static/optimized/{gallery_stem}.webp" if optimized_path.exists() else gallery_url
+            )
     return {
         "id": product.id,
         "article_no": product.article_no,
         "name": product.name,
         "category": product.category,
         "image_url": img_url,
+        "gallery_image_urls": optimized_gallery_urls,
         "notes": product.notes,
         "available_stock": (
             (product.factory_stock or 0)
@@ -13647,6 +13682,8 @@ def update_product(
     low_stock_alert: int = Form(...),
     workflow_required: bool = Form(...),
     image: UploadFile = File(None),
+    gallery_images: list[UploadFile] = File(default=[]),
+    gallery_image_urls: str | None = Form(None),
     share_image_file: UploadFile = File(None),
     label_file: UploadFile = File(None),
     db: Session = Depends(get_db),
@@ -13657,6 +13694,25 @@ def update_product(
     if unit_weight_kg is not None and unit_weight_kg < 0:
         raise HTTPException(status_code=400, detail="Unit shipping weight cannot be negative")
 
+    if len(gallery_images) > 20:
+        raise HTTPException(status_code=400, detail="A product can have up to 20 gallery images.")
+    try:
+        retained_gallery_urls = json.loads(
+            gallery_image_urls
+            if gallery_image_urls is not None
+            else (product.gallery_image_urls_json or "[]")
+        )
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail="Product gallery data is invalid.") from exc
+    if not isinstance(retained_gallery_urls, list):
+        raise HTTPException(status_code=400, detail="Product gallery data is invalid.")
+    retained_gallery_urls = [
+        item for item in retained_gallery_urls
+        if isinstance(item, str) and item.startswith("/static/uploads/")
+    ][:20]
+    if len(retained_gallery_urls) + len([upload for upload in gallery_images if upload.filename]) > 20:
+        raise HTTPException(status_code=400, detail="A product can have up to 20 gallery images.")
+
     # Check for duplicate article_no (only if article_no changed)
     if article_no != product.article_no:
         if db.query(Product).filter(Product.article_no == article_no).first():
@@ -13665,6 +13721,9 @@ def update_product(
     # Handle image upload
     if image:
         product.image_url = save_uploaded_file(image)
+
+    added_gallery_urls = [save_uploaded_file(upload) for upload in gallery_images if upload.filename]
+    product.gallery_image_urls_json = json.dumps(retained_gallery_urls + added_gallery_urls)
 
     # Handle share image upload
     if share_image_file:
