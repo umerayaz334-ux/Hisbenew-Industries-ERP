@@ -82,6 +82,16 @@
     return groups.filter(group => group.items.length);
   }
 
+  const controlIcon = name => {
+    const paths = {
+      back: '<path d="M15 5l-7 7 7 7"/>',
+      next: '<path d="M9 5l7 7-7 7"/>',
+      pause: '<path stroke-width="3.5" d="M8 6v12M16 6v12"/>',
+      play: '<path fill="currentColor" d="M7 5l11 7-11 7z"/>',
+      arrow: '<path d="M5 19 18 6M7 6h11v11"/>'
+    };
+    return `<svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">${paths[name]}</svg>`;
+  };
   function bindShelf(row, index) {
     const track = row.querySelector('.product-slider-track');
     const controls = row.querySelector('.slider-controls');
@@ -102,8 +112,8 @@
     function sync() {
       clearTimeout(timer);
       controls.hidden = maxScroll() <= 3;
-      pause.textContent = paused ? '▶' : 'Ⅱ';
-      pause.setAttribute('aria-label', (paused ? 'Play ' : 'Pause ') + row.querySelector('h3').lastChild.textContent);
+      pause.innerHTML = controlIcon(paused ? 'play' : 'pause');
+      pause.setAttribute('aria-label', (paused ? 'Play ' : 'Pause ') + row.querySelector('h3').textContent);
       if (paused || controls.hidden || !visible || document.hidden || track.matches(':focus-within') ||
           (matchMedia('(hover:hover)').matches && track.matches(':hover'))) return;
       timer = setTimeout(() => { advance(1); sync(); }, 4500 + index * 315);
@@ -130,9 +140,8 @@
     const quote = Number(p.selling_price)>0 ? 'From ' + price(p.selling_price) : 'Request pricing';
     return `<a class="showcase-item" href="/product/${encodeURIComponent(p.id)}">
       <div><img loading="lazy" decoding="async" ${cardPhoto(p.image_url)} width="520" height="520" alt=""></div>
-      <small>${esc(category)} <b>${esc(p.article_no || '')}</b></small>
       <strong title="${esc(title)}">${esc(title)}</strong>
-      <span>${quote} <i aria-hidden="true">↗</i></span>
+      <span>${quote}<small>${esc(p.article_no || '')}</small></span>
     </a>`;
   };
   async function loadHomeCatalog() {
@@ -146,13 +155,13 @@
       if (!groups.length) { box.innerHTML = '<p class="form-note">Ask us for the current wholesale catalog.</p>'; return; }
       const nav = groups.map(g => `<a href="#range-row-${g.key}">${g.title}</a>`).join('');
       box.innerHTML = `<nav class="range-jumps" aria-label="Jump to product category">${nav}</nav>` +
-        groups.map((g, index) => `<section class="range-row" id="range-row-${g.key}" aria-labelledby="title-${g.key}">
+        groups.map(g => `<section class="range-row" id="range-row-${g.key}" aria-labelledby="title-${g.key}">
           <div class="range-head">
-            <h3 id="title-${g.key}"><small aria-hidden="true">${String(index+1).padStart(2,'0')}</small>${g.title}</h3>
-            <a href="/collections${g.key === 'all' ? '' : '/' + g.key}" aria-label="View all ${g.title}">View all ↗</a>
+            <h3 id="title-${g.key}">${g.title}</h3>
+            <a href="/collections${g.key === 'all' ? '' : '/' + g.key}" aria-label="View all ${g.title}">View all ${g.items.length} ${controlIcon('arrow')}</a>
             <div class="slider-controls" hidden><div>
-              <button type="button" aria-label="Previous in ${g.title}">←</button>
-              <button type="button" aria-label="Next in ${g.title}">→</button>
+              <button type="button" aria-label="Previous in ${g.title}">${controlIcon('back')}</button>
+              <button type="button" aria-label="Next in ${g.title}">${controlIcon('next')}</button>
             </div></div>
           </div>
           <div class="product-slider-track">${g.items.map(productCard).join('')}</div>
