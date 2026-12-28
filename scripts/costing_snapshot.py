@@ -26,6 +26,24 @@ def build(db, source):
         FROM orders o LEFT JOIN customers c ON c.id=o.customer_id AND c.tenant_id=o.tenant_id
         LEFT JOIN shipping s ON s.order_id=o.id AND s.tenant_id=o.tenant_id
         WHERE o.tenant_id=?""", (tid,)).fetchall()
+    # Company contacts can be known even when the payout ID is unmatched.
+    contacts = {}
+    def remember(company, person):
+        if not company or not person or norm(company)==norm(person):
+            return
+        person = person.strip()
+        if not re.fullmatch(r"[A-Za-zÀ-ÿ.'’ -]{3,80}",person) or not 2<=len(person.split())<=5:
+            return
+        if norm(person) in {'UNKNOWN','NOTAVAILABLE','NO NAME','NONAME','NOTPROVIDED'}:
+            return
+        contacts.setdefault(norm(company), {})[norm(person)] = person
+
+    for company, person in db.execute("SELECT company_name,name FROM customers WHERE tenant_id=?", (tid,)):
+        remember(company,person)
+    for order_row in orders:
+        company = order_row['import_customer_company_name'] or order_row['company_name']
+        for key in ('import_contact_name','import_customer_name','name'):
+            remember(company,order_row[key])
     rows = source['rows']
     candidates = {}
     used = set()
@@ -87,6 +105,10 @@ def build(db, source):
             r['options'].append(option)
             candidates.setdefault(l['ref'],[]).append(option)
     for r in rows:
+        people = contacts.get(norm(r['name']), {})
+        if not r.get('person') and len(people)==1:
+            r['person'] = next(iter(people.values()))
+            r['companyContact'] = True
         for option in r['options']:
             group = candidates[option['ref']]
             if len(group)>1 or len(r['options'])>1:
