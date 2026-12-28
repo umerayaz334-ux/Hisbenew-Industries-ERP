@@ -194,6 +194,8 @@ def serve_optimized_upload_image(file_path: str, request: Request, w: int | None
     return serve_upload(UPLOAD_DIR, Path(STATIC_DIR) / "optimized", file_path, request, w)
 
 
+from .costing import router as costing_router
+app.include_router(costing_router)
 app.include_router(school_router)
 app.include_router(amazon_router)
 app.include_router(service_taker_router)
@@ -2109,6 +2111,7 @@ def is_auth_exempt_path(path: str, method: str = "GET") -> bool:
     return (
         request_method == "OPTIONS"
         or clean_path == "/"
+        or (request_method == "POST" and clean_path == "/costing/open")
         or clean_path == "/login"
         or (request_method == "POST" and clean_path.endswith("/access-requests"))
         or (request_method == "POST" and clean_path.endswith("/public-order"))
