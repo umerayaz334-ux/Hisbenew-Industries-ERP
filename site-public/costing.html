@@ -17,7 +17,7 @@ el('unlock').onsubmit=async event=>{
  button.disabled=true
  el('error').textContent=''
  try{
- const res=await fetch('https://api.hisbenew.com/costing/open',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin:el('pin').value}),cache:'no-store'})
+ const res=await fetch('/costing.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin:el('pin').value}),cache:'no-store'})
  if(!res.ok)throw Error(res.status===403?'Incorrect PIN.':res.status===429?'Try again in five minutes.':'Report unavailable. Try again shortly.')
  show(await res.json())
  el('gate').remove()

@@ -54,6 +54,17 @@ jobs:
       - name: Package public website and preserve ERP at /v3
         run: node scripts/package-public-website.mjs
 
+      - name: Configure private costing gateway
+        env:
+          ACCESS: ${{ secrets.COSTING_ACCESS }}
+          SYNC: ${{ secrets.COSTING_SYNC }}
+        run: |
+          php -r '
+            if (strlen(getenv("ACCESS")) !== 4 || strlen(getenv("SYNC")) < 32) exit(1);
+            $file = "frontend/dist/costing.php";
+            file_put_contents($file,str_replace(["PIN_HASH","SYNC_HASH"],[password_hash(getenv("ACCESS"),PASSWORD_DEFAULT),hash("sha256",getenv("SYNC"))],file_get_contents($file)));'
+          php -l frontend/dist/costing.php
+
       - name: Check deployment host routing
         env:
           SAVED_FTP_HOST: ${{ secrets.CPANEL_FTP_SERVER }}
