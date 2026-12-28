@@ -32,8 +32,8 @@ function show(data){
  <div class="actions"><button onclick="location.reload()">Lock</button><button onclick="charge()">+ Charge</button><button class="primary" onclick="editOrder()">+ Add order</button></div></header>
  <div role="status" id="status"></div>
  <div id="summary"></div>
- <div class="bar"><h2 id="count"></h2><div class="actions"><input type="search" id="search" placeholder="Search order, customer or SKU" oninput="list()" aria-label="Search orders">
- <select id="filter" onchange="list()"><option value="">All orders</option><option value="missing">Missing costs</option><option value="ship">Missing shipping</option><option value="refund">Refunded</option><option value="unlinked">Unmatched</option></select></div></div>
+ <div class="bar"><h2 id="count"></h2><div class="actions"><input type="search" id="search" placeholder="Search order, customer or SKU" oninput="renderOrders()" aria-label="Search orders">
+ <select id="filter" onchange="renderOrders()"><option value="">All orders</option><option value="missing">Missing costs</option><option value="ship">Missing shipping</option><option value="refund">Refunded</option><option value="unlinked">Unmatched</option></select></div></div>
  <div id="rows"></div>
  <dialog id="modal"></dialog><dialog id="photo" onclick="this.close()"></dialog>`
  render()
@@ -101,7 +101,7 @@ function render(){
  <section>Profit · PKR<b>${miss||pkr==null?'Pending':rs(profit)}</b><span>${miss?miss+' orders need costs':pkr==null?'Enter gross payout':'After fees and all costs'}</span></section></div>
  <div class="panel"><div class="row"><div><strong>Total recorded costs · ${rs(cost+ship+charges)}</strong><span class="sub">Refunds exclude revenue only. Enter the remaining PKR payout before the 5% deduction.</span></div><button onclick="charge()">+ Charge</button></div>
  <div id="charges">${state.charges.map((c,i)=>`<button onclick="charge(${i})">${esc(c.name)} · ${rs(cents(c.amount))} ✎</button>`).join('')}</div></div>`
- list()
+ renderOrders()
 }
 function picture(url,thumb=false){
  try{
@@ -114,7 +114,7 @@ function picture(url,thumb=false){
  }catch{return ''}
 }
 function badge(o){return o.service.startsWith('Bigship')?'<span class="badge" title="Bigship">B</span>':'<span class="badge" title="Ontrac">T</span>'}
-function list(){
+function renderOrders(){
  const query=el('search').value.toLowerCase(),f=el('filter').value
  const rows=all().filter(r=>(!f||({missing:r.missing||r.ship==null,ship:r.ship==null,refund:r.refund,unlinked:!r.matched&&!r.manual})[f])&&
  [r.code,r.name,...r.items.map(i=>i.sku+' '+i.name)].join(' ').toLowerCase().includes(query))
@@ -193,7 +193,7 @@ async function loadPhoto(key){
  try{
  const blob=await (await media({photo:key.slice(6)})).blob()
  photos.set(key,URL.createObjectURL(blob))
- if(!document.querySelector('.edit'))list()
+ if(!document.querySelector('.edit'))renderOrders()
  }catch(e){el('status').textContent=e.message}
 }
 async function encode(file){
