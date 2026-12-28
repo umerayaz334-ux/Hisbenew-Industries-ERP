@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Order costing · Cuterex</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,sans-serif;color:#172b32;background:#f3f6f6}main{max-width:1330px;margin:auto;padding:clamp(16px,4vw,54px)}#gate{max-width:400px;margin:12vh auto;background:white;border:1px solid #dae4e4;border-radius:18px;padding:32px;box-shadow:0 16px 60px #1833370c}small{font:700 12px monospace;color:#067164;letter-spacing:.12em}h1{letter-spacing:-.04em;margin:10px 0 18px}button,input{font:inherit;border:1px solid #cedada;border-radius:9px;padding:11px 14px;max-width:100%;background:white;color:inherit}button{cursor:pointer;font-weight:600}button:hover{filter:brightness(.94)}button:disabled{opacity:.5}.primary{background:#08685c;color:white;border-color:transparent}#gate input,#gate button{width:100%;margin-top:10px}#gate input{font-size:24px;letter-spacing:.6em;text-align:center}#error{color:#a1361d}p{color:#556970}
+</style></head><body><main>
+<section id="gate"><small>CUTEREX / FINANCE</small><h1>Order costing</h1>
+<form id="unlock"><label for="pin">Enter your four-digit PIN</label><input id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="4" pattern="[0-9]{4}" required autofocus><button class="primary">Open report →</button><div id="error" role="alert"></div></form></section>
+<section id="report" hidden></section></main>
+<script>
+const el=id=>document.getElementById(id)
+function show(data){
+ el('report').innerHTML='<section style="max-width:420px;margin:14vh auto"><small>CUTEREX / FINANCE</small><h1>Coming soon</h1><p>Your order costing report is being prepared.</p><button onclick="location.reload()">Lock report</button></section>'
+}
+el('unlock').onsubmit=async event=>{
+ event.preventDefault()
+ const button=event.target.querySelector('button')
+ button.disabled=true
+ el('error').textContent=''
+ try{
+ const res=await fetch('https://api.hisbenew.com/costing/open',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin:el('pin').value}),cache:'no-store'})
+ if(!res.ok)throw Error(res.status===403?'Incorrect PIN.':res.status===429?'Try again in five minutes.':'Report unavailable. Try again shortly.')
+ show(await res.json())
+ el('gate').remove()
+ el('report').hidden=false
+ }catch(e){el('error').textContent=e.message;el('pin').select()}
+ finally{button.disabled=false}
+}
+</script></body></html>
