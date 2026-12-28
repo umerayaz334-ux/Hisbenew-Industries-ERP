@@ -129,7 +129,7 @@ article>.payout::before,article>.shipping::before,article>.products::before{
 
 #charges:not(:empty){background:white;border:1px solid #d7e0e2;border-radius:4px;overflow:hidden}
 #charges table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:14px;text-align:left}
-#charges .kindCol{width:14%}#charges .priceCol{width:18%}#charges .editCol{width:150px}
+#charges .kindCol{width:14%}#charges .priceCol{width:18%}#charges .editCol{width:66px}
 #charges th,#charges td{padding:7px 18px;overflow-wrap:anywhere;vertical-align:middle}
 #charges thead th{background:#e9eeef;color:#53666e;font-size:12px;font-weight:600;padding-block:9px}
 #charges tbody th{font-weight:550}
@@ -138,15 +138,16 @@ article>.payout::before,article>.shipping::before,article>.products::before{
 #charges tr>:nth-child(n+3){text-align:right}
 #charges .incoming{color:#08705b}#charges .outgoing{color:#a13f32}
 #charges .waiting{color:#8e5804;background:#fff3da;padding:3px 7px;border-radius:4px;font-size:12px}
-#charges button{border-radius:5px;padding:5px 11px;font-size:13px;color:#14594f}
 @media(max-width:650px){
  #charges table{font-size:12px}
  #charges th,#charges td{padding:8px 5px}
- #charges .kindCol,#charges tr>:nth-child(2){display:none}#charges .priceCol{width:24%}#charges .editCol{width:19%}
- #charges button{padding:5px;font-size:12px}
+ #charges .kindCol,#charges tr>:nth-child(2){display:none}#charges .priceCol{width:24%}#charges .editCol{width:38px}
  #charges thead th{font-size:11px}
  #charges .waiting{padding:2px 4px}
 }
+#charges td:last-child,#charges th:last-child{text-align:center;padding:2px}
+#charges td button{border:0;background:transparent;padding:0;width:32px;height:32px;display:inline-grid;place-items:center;color:#536b71;vertical-align:middle}
+#charges td button:hover{color:#007462}
 </style></head><body><main>
 <section id="gate"><small>CUTEREX / FINANCE</small><h1>Order costing</h1>
 <form id="unlock"><label for="pin">Enter your four-digit PIN</label><input id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="4" pattern="[0-9]{4}" required autofocus><button class="primary">Open report →</button><div id="error" role="alert"></div></form></section>
@@ -347,7 +348,7 @@ function render(){
 <div id="charges">${state.charges.length?`
  <table aria-label="Charges and receipts">
  <colgroup><col><col class="kindCol"><col class="priceCol"><col class="priceCol"><col class="editCol"></colgroup>
- <thead><tr><th scope="col">Description</th><th scope="col">Type</th><th scope="col">Credit (PKR)</th><th scope="col">Debit (PKR)</th><th scope="col">Action</th></tr></thead>
+ <thead><tr><th scope="col">Description</th><th scope="col">Type</th><th scope="col">Credit (PKR)</th><th scope="col">Debit (PKR)</th><th scope="col" aria-label="Edit"></th></tr></thead>
  <tbody>${state.charges.map((c,i)=>{
  const credit=c.type==='received',pending=c.amount==null
  const amount=pending?'<span class="waiting">Pending</span>':`<strong class="${credit?'incoming':'outgoing'}">${rs(cents(c.amount))}</strong>`
@@ -355,7 +356,7 @@ function render(){
  <th scope="row">${esc(c.name)}</th>
  <td><span class="${credit?'incoming':'outgoing'}">${credit?'Received':'Charge'}</span></td>
  <td>${credit?amount:''}</td><td>${credit?'':amount}</td>
- <td><button type="button" onclick="charge(${i})" aria-label="${pending?'Add amount for':'Edit'} ${esc(c.name)}">${pending?'Add amount':'Edit'}</button></td>
+ <td><button type="button" onclick="charge(${i})" aria-label="${pending?'Add amount for':'Edit'} ${esc(c.name)}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l4 4M4 20l4.5-1L21 6.5a2.83 2.83 0 0 0-4-4L4.5 15 4 20Z"/></svg></button></td>
  </tr>`
  }).join('')}</tbody></table>`:''}</div>`
  renderOrders()
