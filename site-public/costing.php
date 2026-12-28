@@ -29,15 +29,34 @@ if (isset($input['sync'])) {
     finish(['ok'=>true]);
 }
 $now=time();
-$ip=hash('sha256',$_SERVER['REMOTE_ADDR']);
-$file="$dir/limits.json";
-$limits=is_file($file)?json_decode(file_get_contents($file),true):[];
-$limits=array_filter($limits,function($entry)use($now){return $entry[0]>$now-300;});
-if (($limits[$ip][1]??0)>=5) finish([],429);
-if (!password_verify((string)($input['pin']??''),'PIN_HASH')) {
-    $limits[$ip]=[$now,($limits[$ip][1]??0)+1];
-    storeFile($file,$limits);
-    finish([],403);
+$cookie='__Host-CuterexCosting';
+$sessionFile="$dir/sessions.json";
+$sessions=is_file($sessionFile)?json_decode(file_get_contents($sessionFile),true):[];
+$sessions=array_filter($sessions,function($expires)use($now){return $expires>$now;});
+$token=hash('sha256',$_COOKIE[$cookie]??'');
+$settings=['secure'=>true,'httponly'=>true,'samesite'=>'Strict','path'=>'/'];
+if (isset($input['lock'])) {
+    unset($sessions[$token]);
+    storeFile($sessionFile,$sessions);
+    setcookie($cookie,'',$settings+['expires'=>1]);
+    finish(['locked'=>true]);
+}
+if (!isset($sessions[$token])) {
+    if (!isset($input['pin'])) finish([],401);
+    $ip=hash('sha256',$_SERVER['REMOTE_ADDR']);
+    $file="$dir/limits.json";
+    $limits=is_file($file)?json_decode(file_get_contents($file),true):[];
+    $limits=array_filter($limits,function($entry)use($now){return $entry[0]>$now-300;});
+    if (($limits[$ip][1]??0)>=5) finish([],429);
+    if (!password_verify((string)$input['pin'],'PIN_HASH')) {
+        $limits[$ip]=[$now,($limits[$ip][1]??0)+1];
+        storeFile($file,$limits);
+        finish([],403);
+    }
+    $value=bin2hex(random_bytes(32));
+    $sessions[hash('sha256',$value)]=$now+28800;
+    storeFile($sessionFile,$sessions);
+    setcookie($cookie,$value,$settings);
 }
 if (isset($input['photo'])) {
     $id=$input['photo'];

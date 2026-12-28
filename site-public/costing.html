@@ -4,13 +4,33 @@
 *{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,sans-serif;color:#172b32;background:#f3f6f6}main{max-width:1330px;margin:auto;padding:clamp(16px,4vw,54px)}#gate{max-width:400px;margin:12vh auto;background:white;border:1px solid #dae4e4;border-radius:18px;padding:32px;box-shadow:0 16px 60px #1833370c}small{font:700 12px monospace;color:#067164;letter-spacing:.12em}h1{letter-spacing:-.04em;margin:10px 0 18px}button,input{font:inherit;border:1px solid #cedada;border-radius:9px;padding:11px 14px;max-width:100%;background:white;color:inherit}button{cursor:pointer;font-weight:600}button:hover{filter:brightness(.94)}button:disabled{opacity:.5}.primary{background:#08685c;color:white;border-color:transparent}#gate input,#gate button{width:100%;margin-top:10px}#gate input{font-size:24px;letter-spacing:.6em;text-align:center}#error{color:#a1361d}p{color:#556970}
 main{max-width:1560px}body{font-size:14px;font-variant-numeric:tabular-nums}header,.bar,.row,.item,.actions,.edit,.options{display:flex;gap:12px;align-items:center}header,.bar,.item,.row{justify-content:space-between}header,.bar,.actions,.options{flex-wrap:wrap}h1{font-size:32px}h2{margin:0;font-size:18px}.stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:12px 0}.stats section,.panel,article,dialog{background:white;border-radius:14px;border:1px solid #dae4e4;padding:18px;min-width:0}.stats section:last-child{background:#123d39;color:white}.stats b{font-size:clamp(17px,1.5vw,25px);display:block;margin:6px 0;overflow-wrap:anywhere}.sub,.stats span{font-size:12px;color:#597075;display:block}.stats section:last-child span{color:#bce5d7}.panel{margin:12px 0 24px}.bar{margin:15px 0}article{margin:10px 0;display:grid;grid-template-columns:22% 1fr 22%;gap:22px;align-items:start}article h3{margin:6px 0;font-size:16px}article>div{min-width:0;overflow-wrap:anywhere}.item{padding:8px 0}.item+.item{border-top:1px solid #eaf0ef}.item:first-child{padding-top:0}.item:last-child{padding-bottom:0}.info{flex:1;min-width:0}.info .sub{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}article button,.panel button{padding:6px 10px;font-size:13px}.thumb{padding:0;overflow:hidden;flex:none}.thumb img{width:58px;height:58px;display:block;object-fit:cover}.missing{color:#875100;background:#fff2d1;border-color:transparent}.amount{color:#07695b;background:#f0f8f6;border-color:#d8ebe8}.edit{gap:4px;flex-wrap:wrap}.edit input{width:108px;padding:7px}.edit button{padding:7px 10px}.options{margin:10px 0;gap:6px}.options button{text-align:left}.right{text-align:right}.money{margin-top:12px;font-weight:650}.shipping{border-left:1px solid #e1e9e8;padding-left:20px}.shipping>div{margin-top:8px}dialog{width:min(440px,95vw);padding:24px}dialog::backdrop{background:#092128ad}dialog input{display:block;width:100%;margin:4px 0 12px}#photo{width:fit-content}#photo img{display:block;max-height:74vh;max-width:80vw;object-fit:contain}#status{position:sticky;top:0;z-index:1;background:#fff2d1}#status:empty{display:none}button:focus-visible,input:focus{outline:2px solid #038476;outline-offset:2px}#charges{display:flex;flex-wrap:wrap;gap:8px}#charges:not(:empty){margin-top:12px}
 @media(max-width:1050px){.stats{grid-template-columns:repeat(3,1fr)}article{grid-template-columns:1fr 2fr}.shipping{grid-column:1/-1;border:0;padding:0;border-top:1px solid #eee;display:flex;gap:12px;align-items:center;flex-wrap:wrap}.item{flex-wrap:wrap}}
-@media(max-width:720px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.stats section:last-child{grid-column:1/-1}.stats section,article{padding:13px}article{display:block}article>div{padding-bottom:14px}.item .info{min-width:88px}.thumb img{width:46px;height:46px}h1{font-size:26px}.bar input{width:100%}button{padding:9px 11px}.stats .edit input{width:100%}}.orderModal{width:min(610px,96vw)}.productLine{background:#f5f8f8;border:1px solid #d9e3e3;padding:14px;margin-bottom:12px;border-radius:12px}.productLine img{object-fit:cover;border-radius:8px}.productLine label{font-size:13px;min-width:0}.productLine input{font-size:14px;padding:9px}.grow{flex:1}.productLine .remove{color:#973830}.productLine .row label{flex:1}.fx{flex-wrap:wrap;background:#e2efeb;padding:12px 16px;border-radius:12px}.fx button{padding:7px 12px}.fx .actions{gap:8px}article .row{flex-wrap:wrap}article select{max-width:120px}select{font:inherit;font-size:13px;border:1px solid #cedada;background:white;border-radius:7px;padding:7px;color:#27434a}article.refunded{background:#f6f6f6;color:#626b70;position:relative}article.refunded:after{content:'';position:absolute;top:50%;height:1px;left:10px;right:10px;background:#ad4848;pointer-events:none}em{font-style:normal;color:#aa3535;font-weight:700}.refunded h3,.refunded .money{text-decoration:line-through}.line{display:grid;grid-template-columns:1.5fr .85fr 1.1fr auto;align-items:center;gap:5px}.line input{padding:10px 5px;min-width:0}.line button{padding:7px}dialog h2{margin-bottom:18px}.badge{display:inline-block;font-weight:bold;color:white;background:#16665b;border-radius:5px;padding:2px 7px;margin-right:5px}dialog{max-height:90dvh;overflow:auto}.balance{border-top:1px solid #ffffff40;padding-top:8px;margin-top:8px}.earn{color:#07695b;font-weight:700}.loss{color:#aa3535}</style></head><body><main>
+@media(max-width:720px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.stats section:last-child{grid-column:1/-1}.stats section,article{padding:13px}article{display:block}article>div{padding-bottom:14px}.item .info{min-width:88px}.thumb img{width:46px;height:46px}h1{font-size:26px}.bar input{width:100%}button{padding:9px 11px}.stats .edit input{width:100%}}.orderModal{width:min(610px,96vw)}.productLine{background:#f5f8f8;border:1px solid #d9e3e3;padding:14px;margin-bottom:12px;border-radius:12px}.productLine img{object-fit:cover;border-radius:8px}.productLine label{font-size:13px;min-width:0}.productLine input{font-size:14px;padding:9px}.grow{flex:1}.productLine .remove{color:#973830}.productLine .row label{flex:1}.fx{flex-wrap:wrap;background:#e2efeb;padding:12px 16px;border-radius:12px}.fx button{padding:7px 12px}.fx .actions{gap:8px}article .row{flex-wrap:wrap}article select{max-width:120px}select{font:inherit;font-size:13px;border:1px solid #cedada;background:white;border-radius:7px;padding:7px;color:#27434a}article.refunded{background:#f6f6f6;color:#626b70;position:relative}article.refunded:after{content:'';position:absolute;top:50%;height:1px;left:10px;right:10px;background:#ad4848;pointer-events:none}em{font-style:normal;color:#aa3535;font-weight:700}.refunded h3,.refunded .money{text-decoration:line-through}.line{display:grid;grid-template-columns:1.5fr .85fr 1.1fr auto;align-items:center;gap:5px}.line input{padding:10px 5px;min-width:0}.line button{padding:7px}dialog h2{margin-bottom:18px}.badge{display:inline-block;font-weight:bold;color:white;background:#16665b;border-radius:5px;padding:2px 7px;margin-right:5px}dialog{max-height:90dvh;overflow:auto}.balance{border-top:1px solid #ffffff40;padding-top:8px;margin-top:8px}.earn{color:#07695b;font-weight:700}.loss{color:#aa3535}details{margin-top:10px;color:#586a72}summary{cursor:pointer}article:not(.refunded) em{color:#975b00;font-size:12px}
+article{grid-template-columns:minmax(210px,22%) 1fr minmax(245px,24%);gap:24px}
+article .shipping{display:block;padding:0 0 0 22px;color:#4f6067;font-size:13px}
+.shipping .metric{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:0;min-height:36px;flex-wrap:wrap}
+.metric>span{display:flex;align-items:center;gap:6px;font-weight:500}
+.metric strong,.metric .amount{font-size:14px;color:#172b32;font-weight:650}
+.metric .amount{padding:3px 0;border:0;border-radius:0;background:none;border-bottom:1px dashed #97aaa9}
+.metric .amount:hover{color:#006355}
+.metric .badge{font:700 11px/19px system-ui;text-align:center;background:#e6eeed;color:#24574e;min-width:19px;padding:0 4px;margin:0}
+.metric em{padding:1px 5px;background:#fff1d9;border-radius:4px}
+.shipping .result{margin-top:5px;padding:9px 10px;border-radius:7px;background:#eaf6f0;color:#075d48}
+.shipping .result strong{color:inherit;font-size:16px;letter-spacing:-.02em}
+.shipping .negative{background:#fff0ef;color:#992c28}
+.shipping details{font-size:12px;line-height:1.7;margin-top:7px}
+.shipping summary{text-align:right;list-style:none;font-weight:550}
+.shipping summary::after{content:' +';margin-left:3px}
+.shipping details[open] summary::after{content:' −'}
+.shipping summary::-webkit-details-marker{display:none}
+@media(max-width:1050px){article{grid-template-columns:1fr 2fr;gap:16px}article .shipping{padding:8px 0 0}}
+@media(max-width:720px){article{display:block}}
+</style></head><body><main>
 <section id="gate"><small>CUTEREX / FINANCE</small><h1>Order costing</h1>
 <form id="unlock"><label for="pin">Enter your four-digit PIN</label><input id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="4" pattern="[0-9]{4}" required autofocus><button class="primary">Open report →</button><div id="error" role="alert"></div></form></section>
 <section id="report" hidden></section></main>
 <script>
 const el=id=>document.getElementById(id)
-let catalogList=[],pin,base,state,busy=false
+let catalogList=[],base,state,busy=false
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
 const fmt=n=>Number(n).toLocaleString('en-US',{maximumFractionDigits:2})
 const cents=v=>Math.round(Number(v??0)*100)
@@ -21,7 +41,6 @@ const standard=i=>normal(i.sku)==='CTR109'
 const similar=i=>!standard(i)&&(/CTR109/.test(normal(i.sku))||/chef.*set/i.test(i.name))
 function show(data){
  if(!data.ready){el('report').innerHTML='<h1>Coming soon</h1>';return}
- pin=el('pin').value
  base=data.rows
  catalogList=data.catalog||[]
  state=data.state
@@ -29,11 +48,11 @@ function show(data){
  state.orders={...state.orders}
  state.charges=state.charges||[]
  el('report').innerHTML=`<header><div><small>CUTEREX / FINANCE</small><h1>Order costing</h1></div>
- <div class="actions"><button onclick="location.reload()">Lock</button><button onclick="charge()">+ Charge</button><button class="primary" onclick="editOrder()">+ Add order</button></div></header>
+ <div class="actions"><button onclick="lockReport()">Lock</button><button onclick="charge()">+ Charge</button><button class="primary" onclick="editOrder()">+ Add order</button></div></header>
  <div role="status" id="status"></div>
  <div id="summary"></div>
  <div class="bar"><h2 id="count"></h2><div class="actions"><input type="search" id="search" placeholder="Search order, customer or SKU" oninput="renderOrders()" aria-label="Search orders">
- <select id="filter" onchange="renderOrders()"><option value="">All orders</option><option value="complete">Fully costed</option><option value="missing">Missing costs</option><option value="ship">Missing shipping</option><option value="refund">Refunded</option><option value="unlinked">Unmatched</option></select></div></div>
+ <select id="filter" onchange="renderOrders()"><option value="">All orders</option><option value="complete">Without estimates</option><option value="est">Estimated costs</option><option value="missing">Needs actual costs</option><option value="ship">Needs shipping cost</option><option value="refund">Refunded</option><option value="unlinked">Unmatched</option></select></div></div>
  <div id="rows"></div>
  <dialog id="modal"></dialog><dialog id="photo" onclick="this.close()"></dialog>`
  render()
@@ -72,9 +91,38 @@ function rememberPrices(next){
  next.values['source_'+i.id]=1
  }
 }
+function median(list){
+ const values=list.slice().sort((a,b)=>a-b),mid=Math.floor(values.length/2)
+ return values.length%2?values[mid]:(values[mid-1]+values[mid])/2
+}
+function withEstimates(rows){
+ // Use only entered or matched values as evidence, never other estimates.
+ const known=rows.filter(r=>!r.refund&&Number(r.usd)>0)
+ const ratios=known.filter(r=>!r.missing&&r.cost>0).map(r=>r.cost/cents(r.usd))
+ const direct=known.filter(r=>r.ship>0&&state.values['a'+r.key]==null)
+ const units=r=>r.items.reduce((total,i)=>total+i.qty,0)
+ return rows.map(r=>{
+ if(r.manual)return r
+ const estCost=r.missing&&!r.items.length&&ratios.length>0&&Number(r.usd)>0
+ const estShip=r.ship==null&&direct.length>0
+ if(!estCost&&!estShip)return r
+ const out={...r,estCost,estShip,estimated:true}
+ if(estCost){
+ out.cost=Math.round(median(ratios)*Number(r.usd)/100)*10000
+ out.missing=false
+ }
+ if(estShip){
+ const distance=o=>Math.abs(Math.log((Number(o.usd)+1)/(Number(r.usd)+1)))+
+ (units(r)?0.5*Math.abs(Math.log((units(o)+1)/(units(r)+1))):0)
+ const comparable=direct.slice().sort((a,b)=>distance(a)-distance(b)).slice(0,3)
+ out.ship=median(comparable.map(o=>o.ship))
+ }
+ return out
+ })
+}
 function all(){
  const prices=sharedPrices(state)
- return [...base,...state.extra].map(b=>{
+ const rows=[...base,...state.extra].map(b=>{
  const k=b.key,r={...b,...state.orders[k]},v=state.values
  const items=(r.items||[]).map(i=>{
  const price=prices.get(skuKey(i.sku))
@@ -86,6 +134,7 @@ function all(){
  const missing=items.length?items.some(i=>i.cost==null):v['c'+k]==null
  return {...r,items,ship,cost,missing,refund:v['r'+k]===1}
  })
+ return withEstimates(rows)
 }
 async function save(change){
  if(busy)return false
@@ -95,7 +144,8 @@ async function save(change){
  rememberPrices(next)
  el('status').textContent='Saving…'
  try{
- const res=await fetch('/costing.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin,version:state.version,save:next})})
+ const res=await fetch('/costing.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({version:state.version,save:next})})
+ if(res.status===401)throw Error('Session expired. Reload and enter your PIN.')
  if(!res.ok)throw Error(res.status===409?'Another edit was saved. Reload before continuing.':'Unable to save. Please try again.')
  next.version=(await res.json()).version
  state=next
@@ -143,17 +193,20 @@ function render(){
  const profit=(pkr==null?Math.round(pay*fx*.95):net)-cost-ship-charges
  const complete=rows.filter(r=>orderProfit(r,fx)!=null)
  const partial=complete.reduce((total,r)=>total+orderProfit(r,fx),0)-charges
- const final=!miss&&pkr!=null
+ const estimated=rows.filter(r=>r.estimated)
+ const confirmed=complete.filter(r=>!r.estimated)
+ const confirmedProfit=confirmed.reduce((total,r)=>total+orderProfit(r,fx),0)-charges
+ const final=!miss&&pkr!=null&&!estimated.length
  el('summary').innerHTML=`<div class="row fx"><div><strong>Estimated exchange rate</strong><span class="sub">${v.rate!=null?'Manual estimate · clear to use payout rate':'Based on gross PKR and eligible USD payouts'}</span></div><div class="actions"><strong>US$1 ≈</strong> ${field('rate',fx==null?null:Number(fx.toFixed(2)),'PKR per USD · click to edit or clear')}</div></div><div class="stats">
  <section>Net payout · USD<b>${usd(pay-fee)}</b><span>${usd(gross)} gross · ${usd(refunds)} refunded<br>5% deduction −${usd(fee)}</span></section>
  <section>Gross payout · PKR<b>${field('gross',pkr,'Enter PKR after refunds, before 5%')}</b><span>${pkr==null?'Enter after refunds, before 5%':'After 5% · '+rs(net)}</span></section>
- <section>Products<b>${rs(cost)}</b><span>${sum(r=>r.items.reduce((a,i)=>a+i.qty,0))} units · ${sum(r=>+r.missing)} orders incomplete</span></section>
- <section>Shipping<b>${rs(ship)}</b><span>${sum(r=>+(r.ship==null))} missing · ${rs(charges)} other charges</span></section>
- <section>${final?'Profit':'Est. profit'} · PKR<b>${final?rs(profit):complete.length?rs(partial):'—'}</b>
- <span>${complete.length} of ${rows.length} orders fully costed${charges?' · less all charges':''}</span>
- ${!final?'<span class="balance">'+(fx==null?'Enter payout or rate':rs(profit)+' left after recorded costs')+'</span>':''}</section></div>
- <div class="panel"><div class="row"><div><strong>Total recorded costs · ${rs(cost+ship+charges)}</strong><span class="sub">Refunds exclude revenue only. Enter the remaining PKR payout before the 5% deduction.</span></div><button onclick="charge()">+ Charge</button></div>
- <div id="charges">${state.charges.map((c,i)=>`<button onclick="charge(${i})">${esc(c.name)} · ${rs(cents(c.amount))} ✎</button>`).join('')}</div></div>`
+ <section>Products<b>${rs(cost)}</b><span>${sum(r=>r.items.reduce((a,i)=>a+i.qty,0))} units · ${sum(r=>+r.missing)} incomplete · ${sum(r=>Number(!!r.estCost))} estimated</span></section>
+ <section>Shipping<b>${rs(ship)}</b><span>${sum(r=>+(r.ship==null))} missing · ${sum(r=>Number(!!r.estShip))} estimated · ${rs(charges)} other charges</span></section>
+ <section>${final?'Profit':'Est. profit'} · PKR<b>${!miss&&fx!=null?rs(profit):complete.length?rs(partial):'—'}</b>
+ <span>${confirmed.length} recorded · ${estimated.length} estimated${charges?' · less all charges':''}</span>
+ ${confirmed.length?'<span class="balance">'+rs(confirmedProfit)+' on orders without estimates</span>':''}</section></div>
+ <div class="panel"><div class="row"><div><strong>Total costs · ${rs(cost+ship+charges)}</strong><span class="sub">Estimates update with your entries. Refunds exclude revenue only. Enter the remaining PKR payout before the 5% deduction.</span></div><button onclick="charge()">+ Charge</button></div>
+ <details><summary>How estimates work</summary><p>Missing shipping uses the median shipping charge of up to three orders closest in payout and item count, excluding Amazon fees. Orders without products use the median product cost per US dollar of payout, rounded to the nearest Rs 100. Click any estimate to enter the actual cost. Estimates never change ERP records.</p></details><div id="charges">${state.charges.map((c,i)=>`<button onclick="charge(${i})">${esc(c.name)} · ${rs(cents(c.amount))} ✎</button>`).join('')}</div></div>`
  renderOrders()
 }
 function picture(url,thumb=false){
@@ -172,7 +225,7 @@ function badge(o){
 function renderOrders(){
  const fx=estimate()
  const query=el('search').value.toLowerCase(),f=el('filter').value
- const rows=all().filter(r=>(!f||({complete:!r.missing&&r.ship!=null,missing:r.missing||r.ship==null,ship:r.ship==null,refund:r.refund,unlinked:!r.matched&&!r.manual})[f])&&
+ const rows=all().filter(r=>(!f||({complete:!r.estimated&&!r.missing&&r.ship!=null,est:r.estimated,missing:r.estimated||r.missing||r.ship==null,ship:r.estShip||r.ship==null,refund:r.refund,unlinked:!r.matched&&!r.manual})[f])&&
  [r.code,r.name,r.person,...r.items.map(i=>i.sku+' '+i.name)].join(' ').toLowerCase().includes(query))
  el('count').textContent=rows.length+' orders'
  el('rows').innerHTML=rows.map(r=>{
@@ -180,7 +233,7 @@ function renderOrders(){
  const ref=v['ref'+k],chosen=opts.find((o,j)=>ref===j+1||(!ref&&o.verified&&!v['ignore'+k]))
  return `<article class="${r.refund?'refunded':''}">
  <div><div class="row"><small>#${esc(r.code||'No ID')}</small>
- <select aria-label="Order actions" onchange="act(this,'${k}')"><option value="">Actions</option><option value="edit">Edit order</option><option value="refund">${r.refund?'Undo refund':'Mark as refunded'}</option><option value="amazon">Fulfilled from Amazon inventory</option>${am!=null?'<option value="direct">Direct shipping</option>':r.ship!=null?'<option value="clear">Remove shipping cost</option>':''}</select></div>
+ <select aria-label="Order actions" onchange="act(this,'${k}')"><option value="">Actions</option><option value="edit">Edit order</option><option value="refund">${r.refund?'Undo refund':'Mark as refunded'}</option><option value="amazon">Fulfilled from Amazon inventory</option>${am!=null?'<option value="direct">Direct shipping</option>':r.ship!=null&&!r.estShip?'<option value="clear">Remove shipping cost</option>':''}</select></div>
  ${r.refund?'<em>Refunded</em>':''}
  <h3>${esc(r.name)}</h3>${r.person?`<div class="person">${esc(r.person)}</div>`:""}<span class="sub">${esc(r.date||'Undated')} · ${r.manual?'Manual':r.check?'Check ID '+esc(r.source||'by name'):r.matched?'Cuterex':'Unmatched'}</span>
  <div class="money">${usd(cents(r.usd))}</div>
@@ -190,14 +243,18 @@ function renderOrders(){
  <div class="info"><strong>${esc(i.sku)} × ${i.qty}</strong><span class="sub">${esc(i.name)}</span>
  ${i.shared?'<span class="sub">Auto · same SKU</span>':standard(i)&&v[i.id]==null?'<span class="sub">6,000 set + 1,000 sheath</span>':similar(i)&&i.cost==null?`<button onclick="save(s=>s.values['${i.id}']=7000)">Use Rs 7,000?</button>`:''}</div>
  <div class="right">${field(i.id,i.cost,'Unit cost · PKR')}<span class="sub">per unit${i.qty>1&&i.cost!=null?' · '+rs(cents(i.cost)*i.qty):''}</span></div></div>`).join('')||
- `<div class="row"><button onclick="editOrder('${k}')">+ Add products</button><div>Order cost ${field('c'+k,v['c'+k],'Total product cost')}</div></div>`}</div>
- <div class="shipping"><span class="sub">${am!=null?'Amazon inventory':'Shipping · PKR'}</span>
- ${am!=null?`<button class="amount" onclick="amazon('${k}')">${usd(cents(am))} · ${rs(cents(r.ship))}</button><span class="sub">Rs ${fmt(v['fx'+k])} / USD</span>`:
- `<div>${chosen?badge(chosen):''}${field('s'+k,r.ship,'Shipping cost')}</div>
- ${chosen?`<span class="sub">${esc(chosen.service)} · ${chosen.kg} kg<br>${esc(chosen.day)} · ${esc(chosen.reason)} match</span>`:''}
- ${opts.length&&!chosen&&r.ship==null?`<div class="options">${opts.map((o,j)=>`<button onclick="useOption('${k}',${j})">${badge(o)}Review ${esc(o.reason.toLowerCase())} · ${rs(cents(o.amount))}<span class="sub">${esc(o.service)} · ${esc(o.day)} · ${o.kg} kg</span></button>`).join('')}</div>`:''}`}
- <div><strong>${r.missing||r.ship==null?'Cost pending':rs(r.cost+cents(r.ship))+' total'}</strong></div>
- ${orderProfit(r,fx)!=null?`<div class="earn ${orderProfit(r,fx)<0?'loss':''}">Est. profit · ${rs(orderProfit(r,fx))}</div>`:''}</div></article>`
+ `<div class="row"><button onclick="editOrder('${k}')">+ Add products</button><div>${r.estCost?'<em>Estimated</em>':'Order cost'} ${field('c'+k,r.estCost?r.cost/100:v['c'+k],'Total product cost')}</div></div>`}</div>
+ <div class="shipping">
+ <div class="metric"><span>Shipping ${am!=null?'<b class="badge" title="Amazon">A</b>':chosen?badge(chosen):r.estShip?'<em>Est.</em>':''}</span>
+ ${am!=null?`<button class="amount" onclick="amazon('${k}')">${rs(cents(r.ship))}</button>`:field('s'+k,r.ship,'Edit shipping · PKR')}</div>
+ <div class="metric"><span>Total cost</span><strong>${r.missing||r.ship==null?'Pending':rs(r.cost+cents(r.ship))}</strong></div>
+ <div class="metric result ${orderProfit(r,fx)<0?'negative':''}"><span>Est. profit</span><strong>${orderProfit(r,fx)==null?'—':rs(orderProfit(r,fx))}</strong></div>
+ <details><summary>${am==null&&opts.length&&!chosen&&(r.ship==null||r.estShip)?'Review shipment':'Details'}</summary>
+ <div class="metric"><span>Products</span><strong>${rs(r.cost)}</strong></div>
+ ${am!=null?`Amazon · ${usd(cents(am))} at Rs ${fmt(v['fx'+k])} / USD`:chosen?`${esc(chosen.service)} · ${chosen.kg} kg<br>${esc(chosen.day)} · ${esc(chosen.reason)} match`:r.estShip?'Shipping estimate from similar orders':'Manual shipping'}
+ ${r.estCost?'<br>Estimated product cost from payout':''}
+ ${am==null&&opts.length&&!chosen&&(r.ship==null||r.estShip)?`<div class="options">${opts.map((o,j)=>`<button onclick="useOption('${k}',${j})">${badge(o)}Review ${esc(o.reason.toLowerCase())} · ${rs(cents(o.amount))}<span class="sub">${esc(o.service)} · ${esc(o.day)} · ${o.kg} kg</span></button>`).join('')}</div>`:''}
+ </details></div></article>`
  }).join('')||'<p>No matching orders</p>'
 }
 function zoom(k,index){
@@ -242,7 +299,7 @@ function amazon(k){
 }
 const photos=new Map()
 async function media(data){
- const res=await fetch('/costing.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin,...data})})
+ const res=await fetch('/costing.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
  if(!res.ok)throw Error('Photo unavailable. Try a smaller image.')
  return res
 }
@@ -354,13 +411,20 @@ function editOrder(key){
  r.items.forEach(add)
  el('addLine').onclick=()=>{add();el('lines').lastChild.querySelector('.sku').focus()}
 }
-el('unlock').onsubmit=async event=>{
- event.preventDefault()
- const button=event.target.querySelector('button')
+async function lockReport(){
+ try{
+ const res=await fetch('/costing.php',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"lock":true}'})
+ if(!res.ok)throw Error()
+ location.reload()
+ }catch{alert('Unable to lock. Check your connection and retry.')}
+}
+async function openReport(resume){
+ const button=el('unlock').querySelector('button')
  button.disabled=true
  el('error').textContent=''
  try{
- const res=await fetch('/costing.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin:el('pin').value}),cache:'no-store'})
+ const res=await fetch('/costing.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(resume?{resume:true}:{pin:el('pin').value}),cache:'no-store'})
+ if(resume&&res.status===401)return
  if(!res.ok)throw Error(res.status===403?'Incorrect PIN.':res.status===429?'Try again in five minutes.':'Report unavailable. Try again shortly.')
  show(await res.json())
  el('gate').remove()
@@ -368,4 +432,6 @@ el('unlock').onsubmit=async event=>{
  }catch(e){el('error').textContent=e.message;el('pin').select()}
  finally{button.disabled=false}
 }
+el('unlock').onsubmit=e=>{e.preventDefault();openReport(false)}
+openReport(true)
 </script></body></html>
