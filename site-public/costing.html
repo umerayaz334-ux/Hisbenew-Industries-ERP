@@ -124,7 +124,7 @@ function list(){
  const ref=v['ref'+k],chosen=opts.find((o,j)=>ref===j+1||(!ref&&o.verified&&!v['ignore'+k]))
  return `<article class="${r.refund?'refunded':''}">
  <div><div class="row"><small>#${esc(r.code||'No ID')}</small>
- <select aria-label="Order actions" onchange="act(this,'${k}')"><option value="">Actions</option><option value="edit">Edit order</option><option value="refund">${r.refund?'Undo refund':'Mark as refunded'}</option><option value="amazon">Fulfilled from Amazon inventory</option>${am!=null?'<option value="direct">Direct shipping</option>':''}</select></div>
+ <select aria-label="Order actions" onchange="act(this,'${k}')"><option value="">Actions</option><option value="edit">Edit order</option><option value="refund">${r.refund?'Undo refund':'Mark as refunded'}</option><option value="amazon">Fulfilled from Amazon inventory</option>${am!=null?'<option value="direct">Direct shipping</option>':r.ship!=null?'<option value="clear">Remove shipping cost</option>':''}</select></div>
  ${r.refund?'<em>Refunded</em>':''}
  <h3>${esc(r.name)}</h3><span class="sub">${esc(r.date||'Undated')} · ${r.manual?'Manual':r.check?'Check ID '+esc(r.source||'by name'):r.matched?'Cuterex':'Unmatched'}</span>
  <div class="money">${usd(cents(r.usd))}</div></div>
@@ -157,6 +157,7 @@ function act(select,k){
  if(a==='edit')editOrder(k)
  if(a==='refund'&&confirm('Change refund status in this report? Re-enter the gross PKR payout after this change.'))save(s=>{s.values['r'+k]=s.values['r'+k]?0:1;delete s.values.gross})
  if(a==='amazon')amazon(k)
+ if(a==='clear'&&confirm('Remove this shipping cost from the report?'))save(s=>{delete s.values['s'+k];delete s.values['ref'+k];s.values['ignore'+k]=1})
  if(a==='direct')save(s=>{delete s.values['a'+k];delete s.values['fx'+k]})
 }
 function modal(title,html,submit){
@@ -178,7 +179,7 @@ function amazon(k){
  const v=state.values
  modal('Amazon inventory',input('fee','Fulfillment shipping fee · USD',v['a'+k],'number')+input('rate','PKR per USD',v['fx'+k]??v.lastRate,'number')+'<p>This replaces direct shipping in this report. No inventory will be changed.</p>',()=>{
  if(+el('rate').value<=0)return alert('Enter a positive exchange rate.')
- return save(s=>{s.values['a'+k]=+el('fee').value;s.values.lastRate=s.values['fx'+k]=+el('rate').value})
+ return save(s=>{delete s.values['s'+k];delete s.values['ref'+k];s.values['ignore'+k]=1;s.values['a'+k]=+el('fee').value;s.values.lastRate=s.values['fx'+k]=+el('rate').value})
  })
 }
 const photos=new Map()
@@ -211,7 +212,8 @@ async function encode(file){
 }
 function editOrder(key){
  const rows=all(),r=rows.find(x=>x.key===key)||{items:[]},k=key||'m'+Date.now()
- const catalog=new Map([...catalogList,...base.flatMap(b=>b.items)].map(i=>[normal(i.sku),i]))
+ const catalog=new Map([...catalogList,...base.flatMap(b=>b.items)].map(i=>[i.sku,i]))
+ const findSku=sku=>catalog.get(sku)||[...catalog.values()].find(i=>normal(i.sku)===normal(sku))
  const add=(i={})=>{
  const line=document.createElement('section')
  line.className='productLine'
@@ -228,9 +230,9 @@ function editOrder(key){
  if(src)img.src=src
  }
  get('.remove').onclick=()=>line.remove()
- let linked=!!catalog.get(normal(i.sku))
+ let linked=!!findSku(i.sku)
  sku.oninput=()=>{
- const product=catalog.get(normal(sku.value)),matchesOriginal=normal(sku.value)===normal(i.sku)
+ const product=findSku(sku.value),matchesOriginal=sku.value===i.sku
  if(!linked&&!product)return
  linked=!!product
  name.value=matchesOriginal?i.name||'':product?.name||''
