@@ -37,7 +37,7 @@ button,input,select{border-radius:8px;font-size:14px;padding:9px 13px}header .ac
 .summaryLine strong{margin-left:6px;color:#233a42}.summaryLine details{margin:0 0 0 auto;color:#08685c}.summaryLine details[open]{width:100%}
 .summaryLine .edit{display:inline-flex}#charges button{padding:5px 10px}
 .bar{margin:22px 0 12px}.bar input{width:278px}.bar select{height:40px}.bar h2{font-size:19px;letter-spacing:-.02em}
-article,.labels{display:grid;grid-template-columns:minmax(202px,1.15fr) minmax(140px,.8fr) minmax(290px,2fr) minmax(220px,1.18fr);gap:clamp(16px,1.5vw,26px);padding:12px 20px;background:white;margin:0;border-radius:4px;border:1px solid #d7e0e2}
+article,.labels{display:grid;grid-template-columns:94px minmax(155px,1.1fr) minmax(258px,1.9fr) minmax(140px,.85fr) minmax(220px,1.2fr);gap:clamp(16px,1.5vw,26px);padding:12px 20px;background:white;margin:0;border-radius:4px;border:1px solid #d7e0e2}
 .labels{font-size:12px;font-weight:600;letter-spacing:.015em;color:#53666e;background:#e9eeef;border-radius:4px;padding-block:10px;margin-bottom:6px;position:sticky;top:0;z-index:1}
 #status{z-index:3}#rows{display:grid;grid-template-columns:minmax(0,1fr);row-gap:6px}article h3{margin:7px 0 2px;line-height:1.3}.person{font-size:14px;color:#465c63;margin-bottom:3px}
 article select{max-width:90px;padding:5px;font-size:12px}article small{font-size:12px;letter-spacing:0}.payout .money{font-size:16px;margin:2px 0 6px}.payout .sub{line-height:1.85;font-size:13px}
@@ -66,6 +66,18 @@ article .shipping{padding-left:16px}.shipping .metric{min-height:29px}.shipping 
  .orderLine{align-items:flex-start}.identity{padding-top:5px}
 }
 @media(max-width:720px){article{padding:12px;gap:8px}.products{padding-block:8px}.orderLine select{min-height:32px}}
+
+article .orderLine{display:grid;justify-items:start;gap:7px;align-content:start}
+.orderLine time{font-size:13px;color:#425865;font-weight:550;white-space:nowrap}
+.orderLine select{margin:0;max-width:90px;width:100%;padding:4px;font-size:12px}
+.buyer small{line-height:20px}.products .item{gap:8px}.products .thumb img{width:44px;height:44px}
+.products .info .sub{font-size:11px;line-height:1.3}.products .right button{padding:5px 7px}
+@media(min-width:1041px) and (max-width:1160px){article,.labels{padding-inline:12px;gap:12px}.products .item{flex-wrap:wrap}}
+@media(min-width:721px) and (max-width:1040px){
+ article{grid-template-columns:95px 1fr 1fr;grid-template-areas:'date buyer payout' 'products products shipping'}
+ .orderLine{grid-area:date}.buyer{grid-area:buyer}.products{grid-area:products}.payout{grid-area:payout}article .shipping{grid-area:shipping}
+}
+@media(max-width:720px){article{grid-template-columns:94px minmax(0,1fr);gap:10px 14px}.products,.payout,article .shipping{grid-column:1/-1}.orderLine select{min-height:30px}}
 </style></head><body><main>
 <section id="gate"><small>CUTEREX / FINANCE</small><h1>Order costing</h1>
 <form id="unlock"><label for="pin">Enter your four-digit PIN</label><input id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="4" pattern="[0-9]{4}" required autofocus><button class="primary">Open report →</button><div id="error" role="alert"></div></form></section>
@@ -100,7 +112,7 @@ function show(data){
  <div id="summary"></div>
  <div class="bar"><h2 id="count"></h2><div class="actions"><input type="search" id="search" placeholder="Search orders, people or SKUs" oninput="renderOrders()" aria-label="Search orders">
  <select id="filter" onchange="renderOrders()"><option value="">All orders</option><option value="complete">Without estimates</option><option value="est">Estimated costs</option><option value="missing">Needs actual costs</option><option value="ship">Needs shipping cost</option><option value="refund">Refunded</option><option value="unlinked">Unmatched</option></select></div></div>
- <div class="labels"><span>Customer &amp; order</span><span>Payout</span><span>Products &amp; unit cost</span><span>Order summary</span></div>
+ <div class="labels"><span>Date</span><span>Customer &amp; order</span><span>Products &amp; unit cost</span><span>Payout</span><span>Order summary</span></div>
  <div id="rows"></div>
  <dialog id="modal"></dialog><dialog id="photo" onclick="this.close()"></dialog>`
  render()
@@ -285,19 +297,21 @@ function renderOrders(){
  const k=r.key,v=state.values,am=v['a'+k],opts=r.options||[]
  const ref=v['ref'+k],chosen=opts.find((o,j)=>ref===j+1||(!ref&&o.verified&&!v['ignore'+k]))
  return `<article class="${r.refund?'refunded':''}">
- <div class="buyer"><div class="orderLine"><div class="identity"><small>#${esc(r.code||'No ID')}</small><time>${esc(r.date||'Undated')}</time></div>
+ <div class="orderLine"><time>${esc(r.date||'Undated')}</time>
  <select aria-label="Order actions" onchange="act(this,'${k}')"><option value="">Actions</option><option value="edit">Edit order</option><option value="refund">${r.refund?'Undo refund':'Mark as refunded'}</option><option value="amazon">Fulfilled from Amazon inventory</option>${am!=null?'<option value="direct">Direct shipping</option>':r.ship!=null&&!r.estShip?'<option value="clear">Remove shipping cost</option>':''}</select></div>
+ <div class="buyer"><small>#${esc(r.code||'No ID')}</small>
  ${r.refund?'<em>Refunded</em>':''}
- <h3>${esc(r.name)}</h3>${r.person?`<div class="person">${esc(r.person)}</div>`:""}${r.manual||r.check||!r.matched?`<span class="sub">${r.manual?'Manual':r.check?'Check ID '+esc(r.source||'by name'):'Unmatched'}</span>`:''}
- </div><div class="payout"><div class="money">${usd(cents(r.usd))}</div>
- <span class="sub">${r.refund?'Excluded from payout':fx==null?'Enter exchange rate':`≈ ${rs(Math.round(cents(r.usd)*fx))} gross<br><strong>≈ ${rs(Math.round(cents(r.usd)*fx*.95))} after 5%</strong>`}</span></div>
+ <h3>${esc(r.name)}</h3>${r.person?`<div class="person" title="${r.companyContact?'Cuterex company contact':'Order contact'}">${esc(r.person)}</div>`:""}${r.manual||r.check||!r.matched?`<span class="sub">${r.manual?'Manual':r.check?'Check ID '+esc(r.source||'by name'):'Unmatched'}</span>`:''}
+ </div>
  <div class="products">${r.items.map((i,index)=>`<div class="item" ${index>=2&&!expanded.has(k)&&!query?'hidden':''}>
  ${picture(i.image)?`<button class="thumb" onclick="zoom('${k}',${index})"><img loading="lazy" referrerpolicy="no-referrer" src="${picture(i.image,true)}" alt="${esc(i.sku)}"></button>`:''}
- <div class="info"><strong>${esc(i.sku)} × ${i.qty}</strong><span class="sub">${esc(i.name)}</span>
- ${i.shared?'<span class="sub">Auto · same SKU</span>':standard(i)&&v[i.id]==null?'<span class="sub">6,000 set + 1,000 sheath</span>':similar(i)&&i.cost==null?`<button onclick="save(s=>s.values['${i.id}']=7000)">Use Rs 7,000?</button>`:''}</div>
+ <div class="info" title="${esc(i.name)}"><strong>${esc(i.sku)} × ${i.qty}</strong>
+ ${i.shared?'<span class="sub">Auto · same SKU</span>':standard(i)&&v[i.id]==null?'<span class="sub">6,000 + 1,000 sheath</span>':similar(i)&&i.cost==null?`<button onclick="save(s=>s.values['${i.id}']=7000)">Use Rs 7,000?</button>`:''}</div>
  <div class="right">${field(i.id,i.cost,'Unit cost · PKR')}<span class="sub">per unit${i.qty>1&&i.cost!=null?' · '+rs(cents(i.cost)*i.qty):''}</span></div></div>`).join('')||
  `<div class="row"><button onclick="editOrder('${k}')">+ Add products</button><div>${r.estCost?'<em>Estimated</em>':'Order cost'} ${field('c'+k,r.estCost?r.cost/100:v['c'+k],'Total product cost')}</div></div>`}
  ${r.items.length>2&&!query?`<button class="more" onclick="toggleLines('${k}')">${expanded.has(k)?'Show less ↑':'+ Show '+(r.items.length-2)+' more'}</button>`:''}</div>
+ <div class="payout"><div class="money">${usd(cents(r.usd))}</div>
+ <span class="sub">${r.refund?'Excluded from payout':fx==null?'Enter exchange rate':`≈ ${rs(Math.round(cents(r.usd)*fx))} gross<br><strong>≈ ${rs(Math.round(cents(r.usd)*fx*.95))} after 5%</strong>`}</span></div>
  <div class="shipping">
  <div class="metric"><span><button type="button" class="disclosure" title="Shipping details" aria-controls="shipment-${k}" aria-expanded="false" onclick="const panel=el(this.getAttribute('aria-controls'));panel.hidden=!panel.hidden;this.setAttribute('aria-expanded',String(!panel.hidden))">${am!=null?'Amazon Fulfilled':chosen?shippingSource(chosen):opts.length&&(r.ship==null||r.estShip)?'Review shipping':'Shipping'}<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button> ${r.estShip?'<em>Est.</em>':''}</span>
  ${am!=null?`<button type="button" class="conversion" title="Edit Amazon fee and exchange rate" onclick="amazon('${k}')"><span>${usd(cents(am))}</span><span class="exchange">× ${fmt(v['fx'+k])}</span><span class="arrow">→</span><strong>${rs(cents(r.ship))}</strong></button>`:field('s'+k,r.ship,'Edit shipping · PKR')}</div>
@@ -314,7 +328,7 @@ function renderOrders(){
 }
 function zoom(k,index){
  const i=all().find(r=>r.key===k).items[index]
- el('photo').innerHTML=`<div class="row"><strong>${esc(i.sku)}</strong><button>Close ×</button></div><img referrerpolicy="no-referrer" src="${picture(i.image)}" alt="${esc(i.name)}">`
+ el('photo').innerHTML=`<div class="row"><strong>${esc(i.sku)}</strong><button>Close ×</button></div><p>${esc(i.name)}</p><img referrerpolicy="no-referrer" src="${picture(i.image)}" alt="${esc(i.name)}">`
  el('photo').showModal()
 }
 function useOption(k,j){
