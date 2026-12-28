@@ -32,7 +32,7 @@ def build(db, source):
         if not company or not person or norm(company)==norm(person):
             return
         person = person.strip()
-        if not re.fullmatch(r"[A-Za-zÀ-ÿ.'’ -]{3,80}",person) or not 2<=len(person.split())<=5:
+        if not re.fullmatch(r"[A-Za-zÃ€-Ã¿.'â€™ -]{3,80}",person) or not 2<=len(person.split())<=5:
             return
         if norm(person) in {'UNKNOWN','NOTAVAILABLE','NO NAME','NONAME','NOTPROVIDED'}:
             return
