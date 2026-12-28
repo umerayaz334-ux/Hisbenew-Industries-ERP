@@ -39,10 +39,47 @@ function show(data){
  render()
  for(const i of all().flatMap(r=>r.items))if(i.image?.startsWith("photo:"))loadPhoto(i.image)
 }
+// Keep case and punctuation: the catalog includes distinct case-sensitive SKUs.
+function skuKey(sku){
+ const value=(sku||'').trim()
+ return /^manual$/i.test(value)?'':value
+}
+function reportItems(s){
+ return [...base,...s.extra].flatMap(b=>(s.orders[b.key]?.items??b.items) || [])
+}
+function sharedPrices(s){
+ const prices=new Map()
+ for(const item of reportItems(s)){
+ const sku=skuKey(item.sku),price=s.values[item.id]
+ if(!sku||price==null)continue
+ if(!prices.has(sku))prices.set(sku,price)
+ else if(prices.get(sku)!==price)prices.set(sku,null)
+ }
+ // Where prices differ, use the most recently saved source line only for blanks.
+ for(const item of reportItems(s)){
+ const sku=skuKey(item.sku)
+ if(sku&&s.values['source_'+item.id]&&s.values[item.id]!=null)prices.set(sku,s.values[item.id])
+ }
+ return prices
+}
+function rememberPrices(next){
+ const items=reportItems(next)
+ for(const i of items){
+ const sku=skuKey(i.sku)
+ if(!sku||next.values[i.id]===state.values[i.id])continue
+ if(next.values[i.id]==null){delete next.values['source_'+i.id];continue}
+ for(const other of items)if(skuKey(other.sku)===sku)delete next.values['source_'+other.id]
+ next.values['source_'+i.id]=1
+ }
+}
 function all(){
+ const prices=sharedPrices(state)
  return [...base,...state.extra].map(b=>{
  const k=b.key,r={...b,...state.orders[k]},v=state.values
- const items=(r.items||[]).map(i=>({...i,cost:v[i.id]??(standard(i)?7000:null)}))
+ const items=(r.items||[]).map(i=>{
+ const price=prices.get(skuKey(i.sku))
+ return {...i,cost:v[i.id]??price??(standard(i)?7000:null),shared:v[i.id]==null&&price!=null}
+ })
  const match=r.options?.find(o=>o.verified)
  const ship=v['a'+k]!=null?Math.round(v['a'+k]*v['fx'+k]*100)/100:v['s'+k]??(v['ignore'+k]?null:match?.amount??null)
  const cost=items.length?items.reduce((a,i)=>a+cents(i.cost)*i.qty,0):cents(v['c'+k])
@@ -55,6 +92,7 @@ async function save(change){
  busy=true
  const next=structuredClone(state)
  change(next)
+ rememberPrices(next)
  el('status').textContent='Saving…'
  try{
  const res=await fetch('/costing.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin,version:state.version,save:next})})
@@ -148,7 +186,7 @@ function renderOrders(){
  <div>${r.items.map((i,index)=>`<div class="item">
  ${picture(i.image)?`<button class="thumb" onclick="zoom('${k}',${index})"><img loading="lazy" referrerpolicy="no-referrer" src="${picture(i.image,true)}" alt="${esc(i.sku)}"></button>`:''}
  <div class="info"><strong>${esc(i.sku)} × ${i.qty}</strong><span class="sub">${esc(i.name)}</span>
- ${standard(i)&&v[i.id]==null?'<span class="sub">6,000 set + 1,000 sheath</span>':similar(i)&&i.cost==null?`<button onclick="save(s=>s.values['${i.id}']=7000)">Use Rs 7,000?</button>`:''}</div>
+ ${i.shared?'<span class="sub">Auto · same SKU</span>':standard(i)&&v[i.id]==null?'<span class="sub">6,000 set + 1,000 sheath</span>':similar(i)&&i.cost==null?`<button onclick="save(s=>s.values['${i.id}']=7000)">Use Rs 7,000?</button>`:''}</div>
  <div class="right">${field(i.id,i.cost,'Unit cost · PKR')}<span class="sub">per unit${i.qty>1&&i.cost!=null?' · '+rs(cents(i.cost)*i.qty):''}</span></div></div>`).join('')||
  `<div class="row"><button onclick="editOrder('${k}')">+ Add products</button><div>Order cost ${field('c'+k,v['c'+k],'Total product cost')}</div></div>`}</div>
  <div class="shipping"><span class="sub">${am!=null?'Amazon inventory':'Shipping · PKR'}</span>
@@ -230,6 +268,7 @@ async function encode(file){
 }
 function editOrder(key){
  const rows=all(),r=rows.find(x=>x.key===key)||{items:[]},k=key||'m'+Date.now()
+ const prices=sharedPrices(state)
  const catalog=new Map([...catalogList,...base.flatMap(b=>b.items)].map(i=>[i.sku,i]))
  const findSku=sku=>catalog.get(sku)||[...catalog.values()].find(i=>normal(i.sku)===normal(sku))
  const add=(i={})=>{
@@ -251,13 +290,19 @@ function editOrder(key){
  let linked=!!findSku(i.sku)
  sku.oninput=()=>{
  const product=findSku(sku.value),matchesOriginal=sku.value===i.sku
- if(!linked&&!product)return
+ const suggested=prices.get(skuKey(sku.value))??(standard({sku:sku.value})?7000:'')
+ if(!linked&&!product){
+ if(suggested!==''||unit.dataset.auto==='yes'){unit.value=suggested;unit.dataset.auto='yes'}
+ return
+ }
  linked=!!product
  name.value=matchesOriginal?i.name||'':product?.name||''
- unit.value=matchesOriginal?i.cost??'':normal(sku.value)==='CTR109'?7000:''
+ unit.value=matchesOriginal?i.cost??'':suggested
+ unit.dataset.auto='yes'
  line.image=matchesOriginal?i.image||'':product?.image||''
  line.encoded=null;upload.value='';preview()
  }
+ unit.oninput=()=>{unit.dataset.auto='no'}
  upload.onchange=async()=>{
  if(!upload.files[0])return
  line.pending=true
@@ -290,7 +335,12 @@ function editOrder(key){
  const items=lines.map(l=>{
  const sku=l.querySelector('.sku').value.trim(),id=l.dataset.id
  const value=l.querySelector('.unit').value
- if(value==='')delete s.values[id];else s.values[id]=+value
+ const original=r.items.find(i=>i.id===id)
+ const changed=original&&skuKey(original.sku)!==skuKey(sku)
+ if(changed)delete s.values['source_'+id]
+ const inherited=prices.get(skuKey(sku))??(standard({sku})?7000:null)
+ if(value===''||((changed||s.values[id]==null)&&+value===inherited))delete s.values[id]
+ else s.values[id]=+value
  return {id,sku:sku||'Manual',name:l.querySelector('.productName').value.trim()||sku,image:l.image,qty:+l.querySelector('.qty').value}
  })
  s.orders[k]={...details,items}
