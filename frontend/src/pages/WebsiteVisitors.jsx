@@ -79,6 +79,93 @@ const cleanPath = (path) => {
   return value === "/" ? "Home" : value;
 };
 
+function InsightList({ title, unit, rows, pages = false }) {
+  return <section className="vi-ranking">
+    <h3>{title}<small>{unit}</small></h3>
+    {rows.map(([name, count]) => <div key={name} title={name}>
+      <span>{pages ? pageLabel(name) : name}</span><b>{count}</b>
+      <i style={{ width: (100 * count / rows[0][1]) + "%" }} />
+    </div>)}
+  </section>;
+}
+
+function VisitorInsights() {
+  const [open, setOpen] = useState(false);
+  const [days, setDays] = useState(7);
+  const [data, setData] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const [active, setActive] = useState(null);
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
+    let timer;
+    async function refresh() {
+      try {
+        const response = await api.get("/visitor-chat/insights", {params:{days}, signal:controller.signal});
+        if (controller.signal.aborted) return;
+        setData(response.data);
+        setFailed(false);
+      } catch {
+        if (!controller.signal.aborted) setFailed(true);
+      } finally {
+        if (!controller.signal.aborted) timer = setTimeout(refresh, 60000);
+      }
+    }
+    refresh();
+    return () => {controller.abort(); clearTimeout(timer);};
+  }, [open, days, retry]);
+  const max = Math.max(1, ...(data?.series || []).map(b => b.count));
+  const time = value => new Date(value).toLocaleString([], {month:"short", day:"numeric", hour:"2-digit", minute:"2-digit"});
+  const bucket = data?.series[active];
+  return <section className="vi-insights">
+    <button className="vi-ins-toggle" aria-expanded={open} aria-controls="vi-ins-report"
+      onClick={() => {setOpen(!open); setActive(null);}}>
+      <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M3 17V9m6 8V3m6 14V6"/></svg>
+      Visitor insights
+      {data && !open && <small>{data.visitors} visitors · {days===1?"24 hours":days+" days"}</small>}
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d={open?"M3 10l5-5 5 5":"M3 6l5 5 5-5"} fill="none" stroke="currentColor" strokeWidth="1.7"/></svg>
+    </button>
+    <div id="vi-ins-report" hidden={!open}>
+      <div className="vi-period">
+        <strong>Traffic overview</strong>
+        {[1,7,30].map(n=><button key={n} aria-pressed={days===n} onClick={()=>{
+          if(n!==days){setData(null);setActive(null);setFailed(false);setDays(n);}
+        }}>{n===1?"24h":n+"d"}</button>)}
+      </div>
+      {failed && <p role="status">Couldn’t update visitor insights. <button onClick={()=>setRetry(r=>r+1)}>Retry</button></p>}
+      {!data && !failed && <p role="status">Loading visits…</p>}
+      {data && !data.views && <p>No page views recorded in this period.</p>}
+      {!!data?.views && <>
+        <div className="vi-kpis">{[["Visitors",data.visitors],["Visits",data.visits],["Page views",data.views],["Avg. visible time",data.seconds==null?"—":duration(data.seconds)]].map(([label,value])=>
+          <div key={label}>{label}<strong>{value}</strong></div>)}</div>
+        <div className="vi-ins-grid">
+          <section className="vi-trend">
+            <h3>Visitors by {days===1?"hour":"day"}</h3>
+            <div className="vi-bars" onMouseLeave={()=>setActive(null)}>
+              {data.series.map((b,i)=><button key={b.start} aria-label={time(b.start)+", "+b.count+" visitors, "+b.locations.map(row=>row.join(" ")).join(", ")}
+                onMouseEnter={()=>setActive(i)} onFocus={()=>setActive(i)} onClick={()=>setActive(i)} onBlur={()=>setActive(null)}
+                onKeyDown={e=>{if(e.key==="Escape")setActive(null);}}>
+                <i style={{height:Math.max(2,b.count/max*100)+"%",opacity:b.count?1:0.2}}/>
+              </button>)}
+              {bucket && <div className="vi-hint" role="tooltip">
+                {time(bucket.start)} – {time(Date.parse(bucket.start)+(days===1?3600000:86400000))}
+                <strong>{bucket.count} visitors</strong>
+                {bucket.locations.map(([place,num])=><div key={place}>{place} · {num}</div>)}
+              </div>}
+            </div>
+            <div className="vi-axis"><span>{days===1?"24 hours":days+" days"} ago</span><span>Now</span></div>
+          </section>
+          <InsightList title="Locations" unit="Visitors" rows={data.locations}/>
+          <InsightList title="Top pages" unit="Views" rows={data.pages} pages/>
+          <InsightList title="Sources" unit="Visits" rows={data.sources}/>
+        </div>
+        <p className="vi-ins-note">{data.limited && "Latest 30,000 page views only. "}Visitors count browser IDs. Time averages recorded foreground time per timed visit. Locations are approximate. Unknown means no source was recorded.</p>
+      </>}
+    </div>
+  </section>;
+}
+
 function WebsiteVisitors() {
   const [sessions, setSessions] = useState([]);
   const [selectedSessionId, setSelectedSessionId] = useState(null);
@@ -265,6 +352,7 @@ function WebsiteVisitors() {
           {live.count ?? "…"} online
         </button>
       </header>
+      <VisitorInsights />
       {error && <div role="alert">{error}</div>}
       <section className={'vi-shell' + (selectedSession ? ' has-thread' : '')}>
         <div className="vi-list">

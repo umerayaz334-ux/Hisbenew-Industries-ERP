@@ -111,3 +111,32 @@
 .vi .vi-credit{display:block;padding:8px 12px;border-top:1px solid var(--line);font-size:10px}
 .vi-results{flex:1}
 .vi-credit a,.vi-info small a{color:var(--accent)}
+
+/* A compact report above the live conversation list. */
+.vi-insights{flex:none;margin:0 0 10px;background:#fff;border:1px solid var(--line);border-radius:12px}
+.vi .vi-ins-toggle{display:flex;align-items:center;gap:9px;width:100%;padding:10px 15px;font-weight:650;text-align:left}
+.vi-ins-toggle svg{color:var(--accent);flex:none}
+.vi-ins-toggle svg:last-child,.vi-period strong{margin-left:auto}
+.vi-insights small,.vi-ins-note,.vi-axis,.vi-kpis{font-size:12px;color:var(--muted);font-weight:400}
+#vi-ins-report{max-height:44dvh;overflow:auto;border-top:1px solid var(--line);padding:12px 16px}
+.vi-period,.vi-axis,.vi-insights h3,.vi-ranking>div{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.vi-period strong{margin:0 auto 0 0}
+.vi-period button,.vi-insights [role=status] button{padding:5px 11px;border-radius:6px;background:#f3f6f6;font-size:13px}
+.vi-period button[aria-pressed=true]{background:var(--accent);color:white}
+.vi-kpis,.vi-ins-grid{display:grid;grid-template-columns:1.35fr 1fr 1fr 1fr;gap:18px;margin:12px 0}
+.vi-kpis{padding:10px 0;border-block:1px solid var(--line)}
+.vi-kpis strong{display:block;color:var(--ink);font-size:19px;font-variant-numeric:tabular-nums}
+.vi-insights h3{font-size:13px;font-weight:650}
+.vi-ins-grid section{min-width:0}
+.vi-ranking>div{position:relative;padding:5px 0;font-size:12px}
+.vi-ranking span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vi-ranking i{position:absolute;bottom:0;left:0;height:2px;background:#b0e2d7}
+.vi-bars{position:relative;display:flex;margin-top:10px;height:113px;background:repeating-linear-gradient(to top,#edf2f2 0 1px,transparent 1px 25%)}
+.vi-bars button{flex:1;display:flex;align-items:flex-end;justify-content:center;height:100%}
+.vi-bars i{background:#1a8874;width:80%;border-radius:3px 3px 0 0}
+.vi-bars button:is(:hover,:focus) i{background:#063c36}
+.vi-hint{position:absolute;pointer-events:none;bottom:32px;left:0;width:100%;background:#153c37ef;color:white;border-radius:7px;padding:8px 10px;font-size:11px;overflow-wrap:anywhere}
+.vi-hint strong{display:block;font-size:13px}
+.vi-axis{margin-top:6px}
+@container (max-width:960px){.vi-ins-grid,.vi-kpis{grid-template-columns:1fr 1fr}}
+@container (max-width:540px){.vi-ins-grid{grid-template-columns:100%}.vi-ins-toggle small{display:none}.vi-period strong{font-size:12px}.vi-period button{padding:5px 8px}}

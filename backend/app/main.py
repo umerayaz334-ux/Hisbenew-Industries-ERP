@@ -82,6 +82,7 @@ from .security import (
 )
 from .services.realtime import realtime_hub
 from .services.visitor_geo import locate as visitor_location
+from .services.visitor_insights import visitor_insights, source_label
 from .services.call_voice import call_voice_hub
 from .services.printing.label_printing import LabelPrintError, list_label_printers, print_tspl_labels
 from .services.catalog.product_catalog import (
@@ -5079,6 +5080,8 @@ class PublicLiveChatPayload(BaseModel):
 class WebsiteAnalyticsHeartbeatPayload(BaseModel):
     foreground: bool = True
     view_key: str | None = Field(default=None, max_length=64)
+    visit_key: str | None = Field(default=None, max_length=64)
+    source: str | None = Field(default=None, max_length=40)
     visible_seconds: int = Field(default=0, ge=0, le=86400)
     session_id: str
     tenant_slug: str | None = None
@@ -5422,7 +5425,8 @@ def post_website_analytics_heartbeat(
             db, tenant.id, session_id, page_path=path, page_title=payload.page_title,
             client_ip=client_ip, country=visitor_country_from_request(request, client_ip),
             product_id=payload.product_id, event_type="page_view",
-            details={"view_key": payload.view_key, "seconds": payload.visible_seconds},
+            details={"view_key": payload.view_key, "seconds": payload.visible_seconds,
+                     "source": source_label(payload.source), "visit": payload.visit_key},
         )
         db.commit()
         notify_visitor_inbox(db, tenant.id, "movement")
@@ -5642,6 +5646,12 @@ def list_visitor_chat_sessions(
     )
     rows = [website_visitor_session_response(visitor_session) for visitor_session in sessions]
     return {"sessions": rows, "live": live} if include_live else rows
+
+
+@app.get("/visitor-chat/insights")
+def get_visitor_insights(request: Request, days: int = Query(7, ge=1, le=30), db: Session = Depends(get_db)):
+    _, tenant_id = visitor_chat_scope(request, db)
+    return visitor_insights(db, tenant_id, days, datetime.utcnow(), visitor_location)
 
 
 @app.get("/visitor-chat/sessions/{session_id}")
