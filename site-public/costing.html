@@ -17,11 +17,10 @@ article .shipping{display:block;padding:0 0 0 22px;color:#4f6067;font-size:13px}
 .shipping .result{margin-top:5px;padding:9px 10px;border-radius:7px;background:#eaf6f0;color:#075d48}
 .shipping .result strong{color:inherit;font-size:16px;letter-spacing:-.02em}
 .shipping .negative{background:#fff0ef;color:#992c28}
-.shipping details{font-size:12px;line-height:1.7;margin-top:7px}
-.shipping summary{text-align:right;list-style:none;font-weight:550}
-.shipping summary::after{content:' +';margin-left:3px}
-.shipping details[open] summary::after{content:' −'}
-.shipping summary::-webkit-details-marker{display:none}
+.shipping .disclosure{display:inline-flex;align-items:center;gap:4px;padding:3px 0;border:0;background:none;color:inherit;font-weight:500}
+.disclosure svg{transition:transform .15s}.disclosure[aria-expanded=true] svg{transform:rotate(180deg)}
+.shipping .disclosure:hover{color:#07695b;text-decoration:underline}
+.shipping .shipmentInfo{font-size:12px;line-height:1.6;margin:4px 0 6px;border-block:1px solid #e2eaeb;padding-bottom:6px}
 @media(max-width:1050px){article{grid-template-columns:1fr 2fr;gap:16px}article .shipping{padding:8px 0 0}}
 @media(max-width:720px){article{display:block}}
 
@@ -39,7 +38,7 @@ button,input,select{border-radius:8px;font-size:14px;padding:9px 13px}header .ac
 .summaryLine strong{margin-left:6px;color:#233a42}.summaryLine details{margin:0 0 0 auto;color:#08685c}.summaryLine details[open]{width:100%}
 .summaryLine .edit{display:inline-flex}#charges button{padding:5px 10px}
 .bar{margin:22px 0 12px}.bar input{width:278px}.bar select{height:40px}.bar h2{font-size:19px;letter-spacing:-.02em}
-article,.labels{display:grid;grid-template-columns:minmax(202px,1.15fr) minmax(140px,.8fr) minmax(290px,2fr) minmax(220px,1.18fr);gap:clamp(16px,1.5vw,26px);padding:16px 20px;background:white;margin:0;border-radius:4px;border:1px solid #d7e0e2}
+article,.labels{display:grid;grid-template-columns:minmax(202px,1.15fr) minmax(140px,.8fr) minmax(290px,2fr) minmax(220px,1.18fr);gap:clamp(16px,1.5vw,26px);padding:12px 20px;background:white;margin:0;border-radius:4px;border:1px solid #d7e0e2}
 .labels{font-size:12px;font-weight:600;letter-spacing:.015em;color:#53666e;background:#e9eeef;border-radius:4px;padding-block:10px;margin-bottom:6px;position:sticky;top:0;z-index:1}
 #status{z-index:3}#rows{display:grid;grid-template-columns:minmax(0,1fr);row-gap:6px}article h3{margin:7px 0 2px;line-height:1.3}.person{font-size:14px;color:#465c63;margin-bottom:3px}
 article select{max-width:90px;padding:5px;font-size:12px}article small{font-size:12px;letter-spacing:0}.payout .money{font-size:16px;margin:2px 0 6px}.payout .sub{line-height:1.85;font-size:13px}
@@ -279,16 +278,17 @@ function renderOrders(){
  `<div class="row"><button onclick="editOrder('${k}')">+ Add products</button><div>${r.estCost?'<em>Estimated</em>':'Order cost'} ${field('c'+k,r.estCost?r.cost/100:v['c'+k],'Total product cost')}</div></div>`}
  ${r.items.length>2&&!query?`<button class="more" onclick="toggleLines('${k}')">${expanded.has(k)?'Show less ↑':'+ Show '+(r.items.length-2)+' more'}</button>`:''}</div>
  <div class="shipping">
- <div class="metric"><span>Shipping ${am!=null?'<b class="badge" title="Amazon">A</b>':chosen?badge(chosen):r.estShip?'<em>Est.</em>':''}</span>
+ <div class="metric"><span><button type="button" class="disclosure" title="Shipping details" aria-controls="shipment-${k}" aria-expanded="false" onclick="const panel=el(this.getAttribute('aria-controls'));panel.hidden=!panel.hidden;this.setAttribute('aria-expanded',String(!panel.hidden))">${am==null&&opts.length&&!chosen&&(r.ship==null||r.estShip)?'Review shipping':'Shipping'}<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button> ${am!=null?'<b class="badge" title="Amazon">A</b>':chosen?badge(chosen):r.estShip?'<em>Est.</em>':''}</span>
  ${am!=null?`<button class="amount" onclick="amazon('${k}')">${rs(cents(r.ship))}</button>`:field('s'+k,r.ship,'Edit shipping · PKR')}</div>
- <div class="metric"><span>Total cost</span><strong>${r.missing||r.ship==null?'Pending':rs(r.cost+cents(r.ship))}</strong></div>
- <div class="metric result ${orderProfit(r,fx)<0?'negative':''}"><span>Est. profit</span><strong>${orderProfit(r,fx)==null?'—':rs(orderProfit(r,fx))}</strong></div>
- <details><summary>${am==null&&opts.length&&!chosen&&(r.ship==null||r.estShip)?'Review shipment':'Details'}</summary>
+ <div id="shipment-${k}" class="shipmentInfo" hidden>
  <div class="metric"><span>Products</span><strong>${rs(r.cost)}</strong></div>
  ${am!=null?`Amazon · ${usd(cents(am))} at Rs ${fmt(v['fx'+k])} / USD`:chosen?`${esc(chosen.service)} · ${chosen.kg} kg<br>${esc(chosen.day)} · ${esc(chosen.reason)} match`:r.estShip?'Shipping estimate from similar orders':'Manual shipping'}
  ${r.estCost?'<br>Estimated product cost from payout':''}
  ${am==null&&opts.length&&!chosen&&(r.ship==null||r.estShip)?`<div class="options">${opts.map((o,j)=>`<button onclick="useOption('${k}',${j})">${badge(o)}Review ${esc(o.reason.toLowerCase())} · ${rs(cents(o.amount))}<span class="sub">${esc(o.service)} · ${esc(o.day)} · ${o.kg} kg</span></button>`).join('')}</div>`:''}
- </details></div></article>`
+ </div>
+ <div class="metric"><span>Total cost</span><strong>${r.missing||r.ship==null?'Pending':rs(r.cost+cents(r.ship))}</strong></div>
+ <div class="metric result ${orderProfit(r,fx)<0?'negative':''}"><span>Est. profit</span><strong>${orderProfit(r,fx)==null?'—':rs(orderProfit(r,fx))}</strong></div>
+ </div></article>`
  }).join('')||'<p>No matching orders</p>'
 }
 function zoom(k,index){
