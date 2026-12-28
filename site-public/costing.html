@@ -277,6 +277,14 @@ function withEstimates(rows){
  return out
  })
 }
+function cartonCost(items,usd,amazon){
+ if(amazon)return 0
+ const units=items.reduce((total,item)=>total+Number(item.qty),0)
+ if(units===2)return 0
+ if(units===1&&items.some(i=>standard(i)||/\bchef\w*\b.*\bsets?\b|\bsets?\b.*\bchef\w*\b/i.test(i.name)))return 0
+ if(units>=3&&units<=4&&items.every(i=>/\bfold(?:ing|ers?)\b|\bpocket[ -]?(?:knife|knives)\b/i.test(i.name)))return 0
+ return cents(cents(usd)>=cents(190)?500:200)
+}
 function all(){
  const prices=sharedPrices(state)
  const rows=[...base,...state.extra].map(b=>{
@@ -289,7 +297,7 @@ function all(){
  const ship=v['a'+k]!=null?Math.round(v['a'+k]*v['fx'+k]*100)/100:v['s'+k]??(v['ignore'+k]?null:match?.amount??null)
  const cost=items.length?items.reduce((a,i)=>a+cents(i.cost)*i.qty,0):cents(v['c'+k])
  const missing=items.length?items.some(i=>i.cost==null):v['c'+k]==null
- const carton=v['a'+k]!=null?0:cents(cents(r.usd)>=cents(190)?500:200)
+ const carton=cartonCost(items,r.usd,v['a'+k]!=null)
  return {...r,items,ship,cost,carton,missing,refund:v['r'+k]===1}
  })
  return withEstimates(rows)
@@ -490,7 +498,7 @@ function render(){
  <p>These expenses reduce profit. Products, shipping and cartons are counted separately.</p>
  <p>Pending debits count once you enter an amount. Credits appear under Received and increase profit.</p></div></div><div>Received <strong>${rs(received)}</strong></div>
  <details><summary>Breakdown</summary>
- <p>Cartons cost Rs 500 per order for gross payouts of $190 or more and Rs 200 below $190. Amazon fulfillment is exempt.</p>
+ <p>Cartons cost Rs 500 per order for gross payouts of $190 or more and Rs 200 below $190. No carton charge for Amazon fulfillment, one chef set, any two units, or 3–4 folding knives only. Quantities are counted across all product lines.</p>
  <p>Gross payout ${usd(gross)} · Refunds ${usd(refunds)} · 5% fee ${usd(fee)}<br>Profit on orders without estimates, including adjustments <strong>${rs(confirmedProfit)}</strong></p>
  <p>Enter the PKR payout after refunds and before fees. ${v.rate!=null?'Clear the manual rate to use the payout rate.':'The estimated rate uses your gross PKR and eligible USD payouts.'} Refunds exclude revenue only.</p>
  <p>Missing shipping uses the median of up to three orders closest in payout and item count, excluding Amazon fees. Orders without products use the median product cost per US dollar of payout, rounded to Rs 100. Click an estimate to replace it.</p></details></div>
