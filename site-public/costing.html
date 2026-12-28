@@ -12,7 +12,6 @@ article .shipping{display:block;padding:0 0 0 22px;color:#4f6067;font-size:13px}
 .metric strong,.metric .amount{font-size:14px;color:#172b32;font-weight:650}
 .metric .amount{padding:3px 0;border:0;border-radius:0;background:none;border-bottom:1px dashed #97aaa9}
 .metric .amount:hover{color:#006355}
-.metric .badge{font:700 11px/19px system-ui;text-align:center;background:#e6eeed;color:#24574e;min-width:19px;padding:0 4px;margin:0}
 .metric em{padding:1px 5px;background:#fff1d9;border-radius:4px}
 .shipping .result{margin-top:5px;padding:9px 10px;border-radius:7px;background:#eaf6f0;color:#075d48}
 .shipping .result strong{color:inherit;font-size:16px;letter-spacing:-.02em}
@@ -251,9 +250,10 @@ function picture(url,thumb=false){
  return esc(u.href)
  }catch{return ''}
 }
-function badge(o){
- if(o.service.startsWith('Excel '))return '<span class="badge" title="Excel">M</span>'
- return o.service.startsWith('Bigship')?'<span class="badge" title="Bigship">B</span>':'<span class="badge" title="Ontrac">T</span>'}
+function shippingSource(o){
+ if(o.service.startsWith('Excel '))return 'Excel'
+ return o.service.startsWith('Bigship')?'Bigship':'OnTrack'
+}
 function renderOrders(){
  const fx=estimate()
  const query=el('search').value.toLowerCase(),f=el('filter').value
@@ -278,13 +278,13 @@ function renderOrders(){
  `<div class="row"><button onclick="editOrder('${k}')">+ Add products</button><div>${r.estCost?'<em>Estimated</em>':'Order cost'} ${field('c'+k,r.estCost?r.cost/100:v['c'+k],'Total product cost')}</div></div>`}
  ${r.items.length>2&&!query?`<button class="more" onclick="toggleLines('${k}')">${expanded.has(k)?'Show less ↑':'+ Show '+(r.items.length-2)+' more'}</button>`:''}</div>
  <div class="shipping">
- <div class="metric"><span><button type="button" class="disclosure" title="Shipping details" aria-controls="shipment-${k}" aria-expanded="false" onclick="const panel=el(this.getAttribute('aria-controls'));panel.hidden=!panel.hidden;this.setAttribute('aria-expanded',String(!panel.hidden))">${am==null&&opts.length&&!chosen&&(r.ship==null||r.estShip)?'Review shipping':'Shipping'}<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button> ${am!=null?'<b class="badge" title="Amazon">A</b>':chosen?badge(chosen):r.estShip?'<em>Est.</em>':''}</span>
+ <div class="metric"><span><button type="button" class="disclosure" title="Shipping details" aria-controls="shipment-${k}" aria-expanded="false" onclick="const panel=el(this.getAttribute('aria-controls'));panel.hidden=!panel.hidden;this.setAttribute('aria-expanded',String(!panel.hidden))">${am!=null?'Amazon Fulfilled':chosen?shippingSource(chosen):opts.length&&(r.ship==null||r.estShip)?'Review shipping':'Shipping'}<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button> ${r.estShip?'<em>Est.</em>':''}</span>
  ${am!=null?`<button class="amount" onclick="amazon('${k}')">${rs(cents(r.ship))}</button>`:field('s'+k,r.ship,'Edit shipping · PKR')}</div>
  <div id="shipment-${k}" class="shipmentInfo" hidden>
  <div class="metric"><span>Products</span><strong>${rs(r.cost)}</strong></div>
- ${am!=null?`Amazon · ${usd(cents(am))} at Rs ${fmt(v['fx'+k])} / USD`:chosen?`${esc(chosen.service)} · ${chosen.kg} kg<br>${esc(chosen.day)} · ${esc(chosen.reason)} match`:r.estShip?'Shipping estimate from similar orders':'Manual shipping'}
+ ${am!=null?`Amazon Fulfilled · ${usd(cents(am))} at Rs ${fmt(v['fx'+k])} / USD`:chosen?`${esc(chosen.service)} · ${chosen.kg} kg<br>${esc(chosen.day)} · ${esc(chosen.reason)} match`:r.estShip?'Shipping estimate from similar orders':'Manual shipping'}
  ${r.estCost?'<br>Estimated product cost from payout':''}
- ${am==null&&opts.length&&!chosen&&(r.ship==null||r.estShip)?`<div class="options">${opts.map((o,j)=>`<button onclick="useOption('${k}',${j})">${badge(o)}Review ${esc(o.reason.toLowerCase())} · ${rs(cents(o.amount))}<span class="sub">${esc(o.service)} · ${esc(o.day)} · ${o.kg} kg</span></button>`).join('')}</div>`:''}
+ ${am==null&&opts.length&&!chosen&&(r.ship==null||r.estShip)?`<div class="options">${opts.map((o,j)=>`<button onclick="useOption('${k}',${j})">${shippingSource(o)} · Review ${esc(o.reason.toLowerCase())} · ${rs(cents(o.amount))}<span class="sub">${esc(o.service)} · ${esc(o.day)} · ${o.kg} kg</span></button>`).join('')}</div>`:''}
  </div>
  <div class="metric"><span>Total cost</span><strong>${r.missing||r.ship==null?'Pending':rs(r.cost+cents(r.ship))}</strong></div>
  <div class="metric result ${orderProfit(r,fx)<0?'negative':''}"><span>Est. profit</span><strong>${orderProfit(r,fx)==null?'—':rs(orderProfit(r,fx))}</strong></div>
