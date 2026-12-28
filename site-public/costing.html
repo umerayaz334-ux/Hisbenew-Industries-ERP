@@ -153,6 +153,7 @@ article>.payout::before,article>.shipping::before,article>.products::before{
 .shipping .edit{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px;width:100%;margin:5px 0}
 .shipping .edit select{grid-column:1/-1;width:100%;padding:6px}
 .shipping .edit input{width:100%;min-width:0}
+.shipping .manualEdit{display:inline-flex;gap:5px;align-items:center;color:#07695b;background:none;border:0;padding:4px 0;text-decoration:underline;text-underline-offset:3px}
 </style></head><body><main>
 <section id="gate"><small>CUTEREX / FINANCE</small><h1>Order costing</h1>
 <form id="unlock"><label for="pin">Enter your four-digit PIN</label><input id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="4" pattern="[0-9]{4}" required autofocus><button class="primary">Open report →</button><div id="error" role="alert"></div></form></section>
@@ -394,6 +395,11 @@ function directCost(v,k,carrier,amount){
  if(amount==='')delete v['s'+k]
  else v['s'+k]=Number(amount)
 }
+function editManualShipping(link){
+ const area=link.closest('.shipping')
+ area.querySelector('.amount,.missing')?.click()
+ area.querySelector('.edit select')?.focus()
+}
 function inlineEdit(button,key,value){
  const f=document.createElement('form')
  f.className='edit'
@@ -519,7 +525,7 @@ function renderOrders(){
  ${am!=null?`<button type="button" class="conversion" title="Edit Amazon fee and exchange rate" onclick="amazon('${k}')"><span>${usd(cents(am))}</span><span class="exchange">× ${fmt(v['fx'+k])}</span><span class="arrow">→</span><strong>${rs(cents(r.ship))}</strong></button>`:field('s'+k,r.ship,'Edit shipping · PKR')}</div>
  <div id="shipment-${k}" class="shipmentInfo" hidden>
  <div class="metric"><span>Products</span><strong>${rs(r.cost)}</strong></div>
- ${am!=null?'Amazon shipping fee included in total cost.':chosen?`${esc(chosen.service)} · ${chosen.kg} kg<br>${esc(chosen.day)} · ${esc(chosen.reason)} match`:r.estShip?'Shipping estimate from similar orders':'Manual shipping'}
+ ${am!=null?'Amazon shipping fee included in total cost.':chosen?`${esc(chosen.service)} · ${chosen.kg} kg<br>${esc(chosen.day)} · ${esc(chosen.reason)} match`:`${r.estShip?'Shipping estimate from similar orders<br>':''}<button type="button" class="manualEdit" onclick="editManualShipping(this)" title="Edit courier and shipping cost">${couriers[v['carrier'+k]]||'Manual shipping'} <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m3 21 5-1L21 7l-4-4L4 16zM14 6l4 4"/></svg></button>`}
  ${r.estCost?'<br>Estimated product cost from payout':''}
  ${am==null&&opts.length&&!chosen&&(r.ship==null||r.estShip)?`<div class="options">${opts.map((o,j)=>`<button onclick="useOption('${k}',${j})">${shippingSource(o)} · Review ${esc(o.reason.toLowerCase())} · ${rs(cents(o.amount))}<span class="sub">${esc(o.service)} · ${esc(o.day)} · ${o.kg} kg</span></button>`).join('')}</div>`:''}
  </div>
