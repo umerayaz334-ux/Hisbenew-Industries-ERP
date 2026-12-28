@@ -113,6 +113,19 @@ article .orderLine{width:100%;gap:5px}
 .orderLine select{max-width:none;min-height:24px;padding:2px 6px}
 @media(max-width:720px){.orderLine select{min-height:30px}.timeline,.timeline time{font-size:11px}.buyerDetails summary{flex-wrap:wrap}}
 @media(max-width:365px){article{grid-template-columns:132px minmax(0,1fr);gap:10px}}
+
+/* Place each rule at the midpoint of its column gap. */
+article,.labels{--gutter:clamp(18px,2vw,34px);column-gap:var(--gutter);align-items:stretch}
+article .shipping{border-left:0;padding-left:0}
+article>div,.labels>span{position:relative}
+article>.buyer::before,.labels>span+span::before,
+article>.payout::before,article>.shipping::before,article>.products::before{
+ content:'';position:absolute;inset-block:1px;left:calc(var(--gutter) / -2);width:1px;background:#dbe4e6;pointer-events:none
+}
+.labels>span+span::before{background:#c8d5d8}
+@media(max-width:1160px){article,.labels{--gutter:16px}}
+@media(max-width:1080px){article>.products::before{display:none}}
+@media(max-width:720px){article>.payout::before,article>.shipping::before{display:none}}
 </style></head><body><main>
 <section id="gate"><small>CUTEREX / FINANCE</small><h1>Order costing</h1>
 <form id="unlock"><label for="pin">Enter your four-digit PIN</label><input id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="4" pattern="[0-9]{4}" required autofocus><button class="primary">Open report →</button><div id="error" role="alert"></div></form></section>
