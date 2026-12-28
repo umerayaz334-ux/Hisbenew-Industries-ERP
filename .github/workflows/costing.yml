@@ -45,7 +45,8 @@ jobs:
           import base64,os,json,urllib.request
           token=os.environ["SYNC"]
           rows=json.loads(Fernet(base64.urlsafe_b64encode(bytes.fromhex(token))).decrypt(open("selected.enc","rb").read()))
-          req=urllib.request.Request("https://app.hisbenew.com/costing.php",json.dumps(dict(sync=token,rows=rows)).encode(),{"Content-Type":"application/json"})
-          with urllib.request.urlopen(req,timeout=30) as res:
-              assert json.load(res)["ok"]
+          import subprocess
+          payload=json.dumps(dict(sync=token,rows=rows)).encode()
+          result=subprocess.run(["curl","--fail","--retry","2","--retry-all-errors","--max-time","25","-sS","-H","Content-Type: application/json","--data-binary","@-","https://app.hisbenew.com/costing.php"],input=payload,stdout=subprocess.PIPE,check=True)
+          assert json.loads(result.stdout)["ok"]
           PY
