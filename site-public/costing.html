@@ -289,7 +289,8 @@ function all(){
  const ship=v['a'+k]!=null?Math.round(v['a'+k]*v['fx'+k]*100)/100:v['s'+k]??(v['ignore'+k]?null:match?.amount??null)
  const cost=items.length?items.reduce((a,i)=>a+cents(i.cost)*i.qty,0):cents(v['c'+k])
  const missing=items.length?items.some(i=>i.cost==null):v['c'+k]==null
- return {...r,items,ship,cost,missing,refund:v['r'+k]===1}
+ const carton=v['a'+k]!=null?0:cents(cents(r.usd)>=cents(190)?500:200)
+ return {...r,items,ship,cost,carton,missing,refund:v['r'+k]===1}
  })
  return withEstimates(rows)
 }
@@ -439,9 +440,10 @@ function estimate(){
  const eligible=all().reduce((a,r)=>a+(r.refund?0:cents(r.usd)),0)
  return state.values.rate??(eligible&&state.values.gross!=null?cents(state.values.gross)/eligible:null)
 }
+function orderCost(r){return r.cost+cents(r.ship)+r.carton}
 function orderProfit(r,fx){
  if(r.missing||r.ship==null||(!r.refund&&fx==null))return null
- return (r.refund?0:Math.round(cents(r.usd)*fx*.95))-r.cost-cents(r.ship)
+ return (r.refund?0:Math.round(cents(r.usd)*fx*.95))-orderCost(r)
 }
 function showTransactions(host){
  const tip=el('transactionInfo'),rect=host.getBoundingClientRect()
@@ -464,11 +466,11 @@ function render(){
  const fee=Math.round(pay/20),pkr=v.gross,net=cents(pkr)-Math.round(cents(pkr)/20)
  const posted=state.charges.filter(c=>c.amount!=null)
  const debits=posted.filter(c=>c.type!=="received")
- const cost=sum(r=>r.cost),ship=sum(r=>cents(r.ship)),charges=debits.reduce((a,c)=>a+cents(c.amount),0)
+ const cost=sum(r=>r.cost),ship=sum(r=>cents(r.ship)),cartons=sum(r=>r.carton),charges=debits.reduce((a,c)=>a+cents(c.amount),0)
  const received=posted.filter(c=>c.type==="received").reduce((a,c)=>a+cents(c.amount),0)
  const miss=sum(r=>Number(r.missing||r.ship==null))
  const fx=estimate()
- const profit=(pkr==null?Math.round(pay*fx*.95):net)-cost-ship-charges+received
+ const profit=(pkr==null?Math.round(pay*fx*.95):net)-cost-ship-cartons-charges+received
  const complete=rows.filter(r=>orderProfit(r,fx)!=null)
  const partial=complete.reduce((total,r)=>total+orderProfit(r,fx),0)-charges+received
  const estimated=rows.filter(r=>r.estimated)
@@ -482,12 +484,13 @@ function render(){
  <section><span>Shipping</span><b>${rs(ship)}</b><span>${sum(r=>Number(!!r.estShip))} estimates${miss?' · '+miss+' incomplete':''}</span></section>
  <section class="profit"><span>${final?'Profit':'Estimated profit'}</span><b>${!miss&&fx!=null?rs(profit):complete.length?rs(partial):'—'}</b><span>${confirmed.length} recorded · ${estimated.length} estimated</span></section></div>
  <div class="summaryLine"><div>Exchange rate <strong>1 USD ≈</strong> ${field('rate',fx==null?null:Number(fx.toFixed(2)),'Edit estimated PKR per USD. Clear to reset.')}</div>
- <div>Total costs <strong>${rs(cost+ship+charges)}</strong></div><div class="chargeHelp" onpointerenter="if(event.pointerType==='mouse')showTransactions(this)" onpointerleave="if(event.pointerType==='mouse')el('transactionInfo').hidden=true">
+ <div>Cartons <strong>${rs(cartons)}</strong></div><div>Total costs <strong>${rs(cost+ship+cartons+charges)}</strong></div><div class="chargeHelp" onpointerenter="if(event.pointerType==='mouse')showTransactions(this)" onpointerleave="if(event.pointerType==='mouse')el('transactionInfo').hidden=true">
  <button type="button" aria-describedby="transactionInfo" onfocus="showTransactions(this.parentElement)" onclick="showTransactions(this.parentElement)" onblur="el('transactionInfo').hidden=true">Other transactions <strong>${rs(charges)}</strong><span aria-hidden="true">i</span></button>
  <div id="transactionInfo" role="tooltip" hidden><b>${debits.length} manual debit${debits.length===1?'':'s'} · ${rs(charges)}</b>
- <p>These expenses reduce profit. Product and shipping costs are counted separately.</p>
+ <p>These expenses reduce profit. Products, shipping and cartons are counted separately.</p>
  <p>Pending debits count once you enter an amount. Credits appear under Received and increase profit.</p></div></div><div>Received <strong>${rs(received)}</strong></div>
  <details><summary>Breakdown</summary>
+ <p>Cartons cost Rs 500 per order for gross payouts of $190 or more and Rs 200 below $190. Amazon fulfillment is exempt.</p>
  <p>Gross payout ${usd(gross)} · Refunds ${usd(refunds)} · 5% fee ${usd(fee)}<br>Profit on orders without estimates, including adjustments <strong>${rs(confirmedProfit)}</strong></p>
  <p>Enter the PKR payout after refunds and before fees. ${v.rate!=null?'Clear the manual rate to use the payout rate.':'The estimated rate uses your gross PKR and eligible USD payouts.'} Refunds exclude revenue only.</p>
  <p>Missing shipping uses the median of up to three orders closest in payout and item count, excluding Amazon fees. Orders without products use the median product cost per US dollar of payout, rounded to Rs 100. Click an estimate to replace it.</p></details></div>
@@ -565,7 +568,8 @@ function renderOrders(){
  ${r.estCost?'<br>Estimated product cost from payout':''}
  ${am==null&&opts.length&&!chosen&&(r.ship==null||r.estShip)?`<div class="options">${opts.map((o,j)=>`<button onclick="useOption('${k}',${j})">${shippingSource(o)} · Review ${esc(o.reason.toLowerCase())} · ${rs(cents(o.amount))}<span class="sub">${esc(o.service)} · ${esc(o.day)} · ${o.kg} kg</span></button>`).join('')}</div>`:''}
  </div>
- <div class="metric"><span>Total cost</span><strong>${r.missing||r.ship==null?'Pending':rs(r.cost+cents(r.ship))}</strong></div>
+ ${r.carton?`<div class="metric carton"><span>Carton</span><strong>${rs(r.carton)}</strong></div>`:''}
+ <div class="metric"><span>Total cost</span><strong>${r.missing||r.ship==null?'Pending':rs(orderCost(r))}</strong></div>
  <div class="metric result ${orderProfit(r,fx)<0?'negative':''}"><span>Est. profit</span><strong>${orderProfit(r,fx)==null?'—':rs(orderProfit(r,fx))}</strong></div>
  </div></article>`
  }).join('')||'<p>No matching orders</p>'
