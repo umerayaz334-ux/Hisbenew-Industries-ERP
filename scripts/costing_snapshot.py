@@ -74,6 +74,31 @@ def build(db, source):
         companies = {norm(r['name']), norm(o['import_customer_company_name']), norm(o['company_name'])}
         r['person'] = next((o[k].strip() for k in ('import_contact_name','import_shipping_name','import_customer_name','name')
                             if o[k] and norm(o[k]) not in companies and '@' not in o[k] and len(o[k])<100), '')
+        if not r['person']:
+            recipients = {}
+            def recipient(value):
+                if (value and norm(value) not in companies and
+                        re.fullmatch(r"[A-Za-z.' -]{3,80}", value.strip()) and
+                        2 <= len(value.split()) <= 5):
+                    recipients[norm(value)] = value.strip()
+            for label in db.execute(
+                    "SELECT to_name FROM easypost_labels WHERE tenant_id=? AND order_kind='sales' AND order_id=? AND mode='production'",
+                    (tid, o['id'])):
+                recipient(label[0])
+            for dispatch in db.execute(
+                    "SELECT customer_name FROM fulfillment_orders WHERE tenant_id=? AND fulfillment_order_no IN (?,?)",
+                    (tid, o['order_no'], '#'+code)):
+                recipient(dispatch[0])
+            if not recipients:
+                for related in orders:
+                    if related['customer_id']==o['customer_id']:
+                        for field in ('import_contact_name','import_shipping_name','import_customer_name','name'):
+                            recipient(related[field])
+            if len(recipients)==1:
+                r['person'] = next(iter(recipients.values()))
+                r['companyContact'] = True
+            if not r['person']:
+                print('Unresolved contact: label available',bool(o['label_file_url']), 'distinct candidates',len(recipients))
         for item in db.execute("""
             SELECT i.id, i.quantity, p.article_no, p.name, p.image_url FROM order_items i
             JOIN products p ON p.id=i.product_id AND p.tenant_id=i.tenant_id
