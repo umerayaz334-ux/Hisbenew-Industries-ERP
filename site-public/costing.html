@@ -299,8 +299,9 @@ function render(){
  const sum=fn=>rows.reduce((acc,r)=>acc+fn(r),0)
  const gross=sum(r=>cents(r.usd)),refunds=sum(r=>r.refund?cents(r.usd):0),pay=gross-refunds
  const fee=Math.round(pay/20),pkr=v.gross,net=cents(pkr)-Math.round(cents(pkr)/20)
- const cost=sum(r=>r.cost),ship=sum(r=>cents(r.ship)),charges=state.charges.filter(c=>c.type!=="received").reduce((a,c)=>a+cents(c.amount),0)
- const received=state.charges.filter(c=>c.type==="received").reduce((a,c)=>a+cents(c.amount),0)
+ const posted=state.charges.filter(c=>c.amount!=null)
+ const cost=sum(r=>r.cost),ship=sum(r=>cents(r.ship)),charges=posted.filter(c=>c.type!=="received").reduce((a,c)=>a+cents(c.amount),0)
+ const received=posted.filter(c=>c.type==="received").reduce((a,c)=>a+cents(c.amount),0)
  const miss=sum(r=>Number(r.missing||r.ship==null))
  const fx=estimate()
  const profit=(pkr==null?Math.round(pay*fx*.95):net)-cost-ship-charges+received
@@ -309,7 +310,7 @@ function render(){
  const estimated=rows.filter(r=>r.estimated)
  const confirmed=complete.filter(r=>!r.estimated)
  const confirmedProfit=confirmed.reduce((total,r)=>total+orderProfit(r,fx),0)-charges+received
- const final=!miss&&pkr!=null&&!estimated.length
+ const final=!miss&&pkr!=null&&!estimated.length&&posted.length===state.charges.length
  el('summary').innerHTML=`<div class="overview">
  <section><span>Net payout</span><b>${usd(pay-fee)}</b><span>${usd(fee)} fee · 5%${refunds?' · '+usd(refunds)+' refunded':''}</span></section>
  <section><span>Gross payout · PKR</span><b>${field('gross',pkr,'Gross PKR after refunds, before fee')}</b><span>${pkr==null?'Enter before fees':rs(net)+' net'}</span></section>
@@ -322,7 +323,11 @@ function render(){
  <p>Gross payout ${usd(gross)} · Refunds ${usd(refunds)} · 5% fee ${usd(fee)}<br>Profit on orders without estimates, including adjustments <strong>${rs(confirmedProfit)}</strong></p>
  <p>Enter the PKR payout after refunds and before fees. ${v.rate!=null?'Clear the manual rate to use the payout rate.':'The estimated rate uses your gross PKR and eligible USD payouts.'} Refunds exclude revenue only.</p>
  <p>Missing shipping uses the median of up to three orders closest in payout and item count, excluding Amazon fees. Orders without products use the median product cost per US dollar of payout, rounded to Rs 100. Click an estimate to replace it.</p></details></div>
-<div id="charges">${state.charges.map((c,i)=>`<button onclick="charge(${i})" class="${c.type==='received'?'credit':'debit'}">${esc(c.name)} · ${c.type==='received'?'+':'−'}${rs(cents(c.amount))} ✎</button>`).join('')}</div>`
+<div id="charges">${state.charges.map((c,i)=>{
+ const credit=c.type==='received'
+ const label=c.amount==null?(credit?'Receipt pending':'Charge pending'):(credit?'+':'−')+rs(cents(c.amount))
+ return `<button onclick="charge(${i})" class="${c.amount==null?'missing':credit?'credit':'debit'}">${esc(c.name)} · ${label} ✎</button>`
+}).join('')}</div>`
  renderOrders()
 }
 function picture(url,thumb=false){
@@ -418,8 +423,8 @@ function charge(j){
  const c=state.charges[j]||{}
  modal(j==null?'Add charge or receipt':'Edit entry',`
  <label>Entry type<select id="entryType"><option value="charge">Charge (−)</option><option value="received" ${c.type==='received'?'selected':''}>Amount received (+)</option></select></label>
- <p id="effect"></p>`+input('label','Description',c.name)+input('price','Amount in PKR',c.amount,'number')+(c.name?'<button class="removeEntry" type="button" onclick="removeCharge('+j+')">Remove entry</button>':''),()=>save(s=>{
- s.charges[j??s.charges.length]={name:el('label').value.trim(),amount:+el('price').value,type:el('entryType').value}
+ <p id="effect"></p>`+input('label','Description',c.name)+input('price','Amount in PKR (optional)',c.amount??'','number','placeholder="Leave blank to add later"')+(c.name?'<button class="removeEntry" type="button" onclick="removeCharge('+j+')">Remove entry</button>':''),()=>save(s=>{
+ s.charges[j??s.charges.length]={name:el('label').value.trim(),amount:el('price').value===''?null:+el('price').value,type:el('entryType').value}
  }))
  el('price').min='0.01'
  el('label').pattern='.*[^ ].*'

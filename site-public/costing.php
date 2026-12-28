@@ -96,7 +96,9 @@ if (isset($input['save'])) {
     $charges=$input['save']['charges']??null;
     if (!is_array($orders)||!is_array($charges)||count($charges)>500||count($orders)>600) finish([],422);
     foreach ($charges as $c) {
-        if (!is_string($c['name']??null)||!is_numeric($c['amount']??null)||$c['amount']<0||$c['amount']>1e9) finish([],422);
+        if (!is_string($c['name']??null) || trim($c['name'])==='' || !array_key_exists('amount',$c)) finish([],422);
+        // A description can be saved before its amount is known.
+        if ($c['amount']!==null && (!is_numeric($c['amount']) || $c['amount']<0 || $c['amount']>1e9)) finish([],422);
     }
     foreach ($orders as $key=>$r) {
         if (!preg_match('/^[mp][0-9]+$/D',$key)) finish([],422);
