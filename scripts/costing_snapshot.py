@@ -17,12 +17,34 @@ def day(s):
     return dt.date.fromisoformat(s[:10]) if s else None
 
 
+def set_destination(row, address, country, source):
+    address = (address or '').strip()
+    if address.lower() in ('-', 'n/a', 'unknown', 'none'):
+        address = ''
+    if address:
+        row.update(destination=address,addressSource=source)
+    countries = {'USA':'USA','US':'USA','UNITEDSTATES':'USA','UNITEDSTATESOFAMERICA':'USA',
+                 'CA':'Canada','CAN':'Canada','CANADA':'Canada','GB':'UK','UK':'UK','UNITEDKINGDOM':'UK'}
+    tail = re.split(r'[,\n]',address)[-1].strip()
+    name = countries.get(norm(tail))
+    if not name and re.search(r'\b(?:USA|US|UNITED STATES(?: OF AMERICA)?)\.?$',address,re.I):
+        name='USA'
+    if not name and re.search(r'\bCANADA$',address,re.I):
+        name='Canada'
+    if not name and re.search(r'\b[A-Z]\d[A-Z] ?\d[A-Z]\d$',address,re.I):
+        name='Canada'
+    if not name and re.search(r'\b[A-Z]{2} +\d{5}(?:-\d{4})?$',address,re.I):
+        name='USA'
+    if name or country:
+        row['country']=name or countries.get(norm(country),(country or '').strip()[:45])
+
+
 def build(db, source):
     db.row_factory = sqlite3.Row
     tenant, = db.execute("SELECT id FROM tenants WHERE lower(slug)='cuterex' AND status='active'").fetchall()
     tid = tenant[0]
     orders = db.execute("""
-        SELECT o.*, c.name, c.company_name, s.tracking_number, s.shipped_at, s.package_weight_kg
+        SELECT o.*, c.name, c.company_name, c.country, c.shipping_address, c.address, s.tracking_number, s.shipped_at, s.package_weight_kg
         FROM orders o LEFT JOIN customers c ON c.id=o.customer_id AND c.tenant_id=o.tenant_id
         LEFT JOIN shipping s ON s.order_id=o.id AND s.tenant_id=o.tenant_id
         WHERE o.tenant_id=?""", (tid,)).fetchall()
@@ -38,7 +60,11 @@ def build(db, source):
             return
         contacts.setdefault(norm(company), {})[norm(person)] = person
 
-    for company, person in db.execute("SELECT company_name,name FROM customers WHERE tenant_id=?", (tid,)):
+    destinations = {}
+    for company, person, address, country in db.execute(
+            "SELECT company_name,name,coalesce(nullif(shipping_address,''),address),country FROM customers WHERE tenant_id=?", (tid,)):
+        if company and address:
+            destinations.setdefault(norm(company),set()).add((address,country))
         remember(company,person)
     for order_row in orders:
         company = order_row['import_customer_company_name'] or order_row['company_name']
@@ -71,6 +97,8 @@ def build(db, source):
             continue
         used.add(o['id'])
         r.update(matched=True,code=o['order_no'].lstrip('#'),source=r['code'],check=code!=norm(o['order_no']))
+        set_destination(r, o['import_shipping_address'] or o['shipping_address'] or o['address'],
+                        o['country'], 'Order shipping' if o['import_shipping_address'] else 'Customer record')
         companies = {norm(r['name']), norm(o['import_customer_company_name']), norm(o['company_name'])}
         r['person'] = next((o[k].strip() for k in ('import_contact_name','import_shipping_name','import_customer_name','name')
                             if o[k] and norm(o[k]) not in companies and '@' not in o[k] and len(o[k])<100), '')
@@ -97,8 +125,6 @@ def build(db, source):
             if len(recipients)==1:
                 r['person'] = next(iter(recipients.values()))
                 r['companyContact'] = True
-            if not r['person']:
-                print('Unresolved contact: label available',bool(o['label_file_url']), 'distinct candidates',len(recipients))
         for item in db.execute("""
             SELECT i.id, i.quantity, p.article_no, p.name, p.image_url FROM order_items i
             JOIN products p ON p.id=i.product_id AND p.tenant_id=i.tenant_id
@@ -130,6 +156,11 @@ def build(db, source):
             r['options'].append(option)
             candidates.setdefault(l['ref'],[]).append(option)
     for r in rows:
+        if not r.get('destination'):
+            options = destinations.get(norm(r['name']),set())
+            if len(options)==1:
+                address,country=next(iter(options))
+                set_destination(r,address,country,'Company record')
         people = contacts.get(norm(r['name']), {})
         if not r.get('person') and len(people)==1:
             r['person'] = next(iter(people.values()))
