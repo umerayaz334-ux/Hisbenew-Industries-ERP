@@ -18,7 +18,8 @@ def day(s):
 
 
 def set_destination(row, address, country, source):
-    address = (address or '').strip()
+    address = re.sub(r',?\s*\+1 [\d ()-]+$', '', (address or '').strip())
+    address = re.sub(r'\s*\((Residential|Commercial) address\)$', '', address, flags=re.I)
     if address.lower() in ('-', 'n/a', 'unknown', 'none'):
         address = ''
     if address:
@@ -97,6 +98,9 @@ def build(db, source):
             continue
         used.add(o['id'])
         r.update(matched=True,code=o['order_no'].lstrip('#'),source=r['code'],check=code!=norm(o['order_no']))
+        r['orderDate'] = (o['order_date'] or '')[:10]
+        r['shipDate'] = (o['import_ship_date'] or (o['shipped_at'] if
+                         str(o['shipping_status']).lower() in ('shipped','delivered','in transit') else '') or '')[:10]
         set_destination(r, o['import_shipping_address'] or o['shipping_address'] or o['address'],
                         o['country'], 'Order shipping' if o['import_shipping_address'] else 'Customer record')
         companies = {norm(r['name']), norm(o['import_customer_company_name']), norm(o['company_name'])}
