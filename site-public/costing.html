@@ -4,13 +4,13 @@
 *{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,sans-serif;color:#172b32;background:#f3f6f6}main{max-width:1330px;margin:auto;padding:clamp(16px,4vw,54px)}#gate{max-width:400px;margin:12vh auto;background:white;border:1px solid #dae4e4;border-radius:18px;padding:32px;box-shadow:0 16px 60px #1833370c}small{font:700 12px monospace;color:#067164;letter-spacing:.12em}h1{letter-spacing:-.04em;margin:10px 0 18px}button,input{font:inherit;border:1px solid #cedada;border-radius:9px;padding:11px 14px;max-width:100%;background:white;color:inherit}button{cursor:pointer;font-weight:600}button:hover{filter:brightness(.94)}button:disabled{opacity:.5}.primary{background:#08685c;color:white;border-color:transparent}#gate input,#gate button{width:100%;margin-top:10px}#gate input{font-size:24px;letter-spacing:.6em;text-align:center}#error{color:#a1361d}p{color:#556970}
 main{max-width:1560px}body{font-size:14px;font-variant-numeric:tabular-nums}header,.bar,.row,.item,.actions,.edit,.options{display:flex;gap:12px;align-items:center}header,.bar,.item,.row{justify-content:space-between}header,.bar,.actions,.options{flex-wrap:wrap}h1{font-size:32px}h2{margin:0;font-size:18px}.stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:12px 0}.stats section,.panel,article,dialog{background:white;border-radius:14px;border:1px solid #dae4e4;padding:18px;min-width:0}.stats section:last-child{background:#123d39;color:white}.stats b{font-size:clamp(17px,1.5vw,25px);display:block;margin:6px 0;overflow-wrap:anywhere}.sub,.stats span{font-size:12px;color:#597075;display:block}.stats section:last-child span{color:#bce5d7}.panel{margin:12px 0 24px}.bar{margin:15px 0}article{margin:10px 0;display:grid;grid-template-columns:22% 1fr 22%;gap:22px;align-items:start}article h3{margin:6px 0;font-size:16px}article>div{min-width:0;overflow-wrap:anywhere}.item{padding:8px 0}.item+.item{border-top:1px solid #eaf0ef}.item:first-child{padding-top:0}.item:last-child{padding-bottom:0}.info{flex:1;min-width:0}.info .sub{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}article button,.panel button{padding:6px 10px;font-size:13px}.thumb{padding:0;overflow:hidden;flex:none}.thumb img{width:58px;height:58px;display:block;object-fit:cover}.missing{color:#875100;background:#fff2d1;border-color:transparent}.amount{color:#07695b;background:#f0f8f6;border-color:#d8ebe8}.edit{gap:4px;flex-wrap:wrap}.edit input{width:108px;padding:7px}.edit button{padding:7px 10px}.options{margin:10px 0;gap:6px}.options button{text-align:left}.right{text-align:right}.money{margin-top:12px;font-weight:650}.shipping{border-left:1px solid #e1e9e8;padding-left:20px}.shipping>div{margin-top:8px}dialog{width:min(440px,95vw);padding:24px}dialog::backdrop{background:#092128ad}dialog input{display:block;width:100%;margin:4px 0 12px}#photo{width:fit-content}#photo img{display:block;max-height:74vh;max-width:80vw;object-fit:contain}#status{position:sticky;top:0;z-index:1;background:#fff2d1}#status:empty{display:none}button:focus-visible,input:focus{outline:2px solid #038476;outline-offset:2px}#charges{display:flex;flex-wrap:wrap;gap:8px}#charges:not(:empty){margin-top:12px}
 @media(max-width:1050px){.stats{grid-template-columns:repeat(3,1fr)}article{grid-template-columns:1fr 2fr}.shipping{grid-column:1/-1;border:0;padding:0;border-top:1px solid #eee;display:flex;gap:12px;align-items:center;flex-wrap:wrap}.item{flex-wrap:wrap}}
-@media(max-width:720px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.stats section:last-child{grid-column:1/-1}.stats section,article{padding:13px}article{display:block}article>div{padding-bottom:14px}.item .info{min-width:88px}.thumb img{width:46px;height:46px}h1{font-size:26px}.bar input{width:100%}button{padding:9px 11px}.stats .edit input{width:100%}}select{font:inherit;font-size:13px;border:1px solid #cedada;background:white;border-radius:7px;padding:7px;color:#27434a}article.refunded{background:#f6f6f6;color:#626b70;position:relative}article.refunded:after{content:'';position:absolute;top:50%;height:1px;left:10px;right:10px;background:#ad4848;pointer-events:none}em{font-style:normal;color:#aa3535;font-weight:700}.refunded h3,.refunded .money{text-decoration:line-through}.line{display:grid;grid-template-columns:1.5fr .85fr 1.1fr auto;align-items:center;gap:5px}.line input{padding:10px 5px;min-width:0}.line button{padding:7px}dialog h2{margin-bottom:18px}.badge{display:inline-block;font-weight:bold;color:white;background:#16665b;border-radius:5px;padding:2px 7px;margin-right:5px}dialog{max-height:90dvh;overflow:auto}</style></head><body><main>
+@media(max-width:720px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.stats section:last-child{grid-column:1/-1}.stats section,article{padding:13px}article{display:block}article>div{padding-bottom:14px}.item .info{min-width:88px}.thumb img{width:46px;height:46px}h1{font-size:26px}.bar input{width:100%}button{padding:9px 11px}.stats .edit input{width:100%}}.orderModal{width:min(610px,96vw)}.productLine{background:#f5f8f8;border:1px solid #d9e3e3;padding:14px;margin-bottom:12px;border-radius:12px}.productLine img{object-fit:cover;border-radius:8px}.productLine label{font-size:13px;min-width:0}.productLine input{font-size:14px;padding:9px}.grow{flex:1}.productLine .remove{color:#973830}.productLine .row label{flex:1}select{font:inherit;font-size:13px;border:1px solid #cedada;background:white;border-radius:7px;padding:7px;color:#27434a}article.refunded{background:#f6f6f6;color:#626b70;position:relative}article.refunded:after{content:'';position:absolute;top:50%;height:1px;left:10px;right:10px;background:#ad4848;pointer-events:none}em{font-style:normal;color:#aa3535;font-weight:700}.refunded h3,.refunded .money{text-decoration:line-through}.line{display:grid;grid-template-columns:1.5fr .85fr 1.1fr auto;align-items:center;gap:5px}.line input{padding:10px 5px;min-width:0}.line button{padding:7px}dialog h2{margin-bottom:18px}.badge{display:inline-block;font-weight:bold;color:white;background:#16665b;border-radius:5px;padding:2px 7px;margin-right:5px}dialog{max-height:90dvh;overflow:auto}</style></head><body><main>
 <section id="gate"><small>CUTEREX / FINANCE</small><h1>Order costing</h1>
 <form id="unlock"><label for="pin">Enter your four-digit PIN</label><input id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="4" pattern="[0-9]{4}" required autofocus><button class="primary">Open report →</button><div id="error" role="alert"></div></form></section>
 <section id="report" hidden></section></main>
 <script>
 const el=id=>document.getElementById(id)
-let pin,base,state,busy=false
+let catalogList=[],pin,base,state,busy=false
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
 const fmt=n=>Number(n).toLocaleString('en-US',{maximumFractionDigits:2})
 const cents=v=>Math.round(Number(v??0)*100)
@@ -23,6 +23,7 @@ function show(data){
  if(!data.ready){el('report').innerHTML='<h1>Coming soon</h1>';return}
  pin=el('pin').value
  base=data.rows
+ catalogList=data.catalog||[]
  state=data.state
  state.values={...state.values}
  state.orders={...state.orders}
@@ -36,6 +37,7 @@ function show(data){
  <div id="rows"></div>
  <dialog id="modal"></dialog><dialog id="photo" onclick="this.close()"></dialog>`
  render()
+ for(const i of all().flatMap(r=>r.items))if(i.image?.startsWith("photo:"))loadPhoto(i.image)
 }
 function all(){
  return [...base,...state.extra].map(b=>{
@@ -104,6 +106,7 @@ function render(){
 function picture(url,thumb=false){
  try{
  if(!url)return ''
+ if(url.startsWith('photo:'))return photos.get(url)||''
  const u=new URL(url,'https://api.hisbenew.com')
  if(!['cdn.faire.com','api.hisbenew.com'].includes(u.hostname)||u.protocol!=='https:')return ''
  if(thumb){if(u.hostname==='cdn.faire.com'){u.searchParams.set('width',160);u.searchParams.set('height',160)}else u.searchParams.set('w',160)}
@@ -158,6 +161,7 @@ function act(select,k){
 }
 function modal(title,html,submit){
  const d=el('modal')
+ d.className=""
  d.innerHTML=`<form><h2>${title}</h2>${html}<div class="actions"><button type="button" onclick="el('modal').close()">Cancel</button><button class="primary">Save changes</button></div></form>`
  d.querySelector('form').onsubmit=async e=>{e.preventDefault();if(await submit())d.close()}
  d.showModal()
@@ -177,43 +181,106 @@ function amazon(k){
  return save(s=>{s.values['a'+k]=+el('fee').value;s.values.lastRate=s.values['fx'+k]=+el('rate').value})
  })
 }
+const photos=new Map()
+async function media(data){
+ const res=await fetch('/costing.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin,...data})})
+ if(!res.ok)throw Error('Photo unavailable. Try a smaller image.')
+ return res
+}
+async function loadPhoto(key){
+ if(photos.has(key))return
+ try{
+ const blob=await (await media({photo:key.slice(6)})).blob()
+ photos.set(key,URL.createObjectURL(blob))
+ if(!document.querySelector('.edit'))list()
+ }catch(e){el('status').textContent=e.message}
+}
+async function encode(file){
+ if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>15000000)throw Error('Choose a JPEG, PNG or WebP under 15 MB.')
+ const pic=await createImageBitmap(file),canvas=document.createElement('canvas')
+ const scale=Math.min(1,1024/Math.max(pic.width,pic.height))
+ canvas.width=Math.max(1,Math.round(pic.width*scale));canvas.height=Math.max(1,Math.round(pic.height*scale))
+ const ctx=canvas.getContext('2d')
+ ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height)
+ ctx.drawImage(pic,0,0,canvas.width,canvas.height);pic.close()
+ for(const q of [.85,.7,.5,.3]){
+ const encoded=canvas.toDataURL('image/jpeg',q)
+ if(encoded.length<390000)return encoded
+ }
+ throw Error('Photo too large. Choose another image.')
+}
 function editOrder(key){
  const rows=all(),r=rows.find(x=>x.key===key)||{items:[]},k=key||'m'+Date.now()
- const catalog=new Map(base.flatMap(b=>b.items).map(i=>[normal(i.sku),i]))
- const old=r.items
+ const catalog=new Map([...catalogList,...base.flatMap(b=>b.items)].map(i=>[normal(i.sku),i]))
  const add=(i={})=>{
- const line=document.createElement('div')
- line.className='line'
+ const line=document.createElement('section')
+ line.className='productLine'
  line.dataset.id=i.id||'u'+crypto.randomUUID()
- line.innerHTML=`<input aria-label="SKU" placeholder="SKU" list="skus" value="${esc(i.sku)}" maxlength="80" required><input aria-label="Quantity" type="number" min="1" max="100000" value="${i.qty||1}" required><input aria-label="Unit PKR" placeholder="PKR" type="number" step=".01" min="0" max="100000000" value="${i.cost??''}"><button type="button" aria-label="Remove product">×</button>`
- line.lastChild.onclick=()=>line.remove()
- line.firstChild.onchange=()=>{line.children[2].value=normal(line.firstChild.value)==='CTR109'?7000:''}
+ line.image=i.image||''
+ line.innerHTML=`<div class="row"><img width="58" height="58" alt="Photo"><label class="grow">Cuterex SKU or manual SKU<input class="sku" placeholder="Search SKU or product name" list="skus" value="${esc(i.sku)}" maxlength="80"></label><button type="button" class="remove" title="Remove product" aria-label="Remove product">×</button></div>
+ <label>Product name<input class="productName" placeholder="Enter a product name" maxlength="300" value="${esc(i.name)}"></label>
+ <div class="row"><label>Quantity<input class="qty" type="number" min="1" max="100000" value="${i.qty||1}" required></label><label>Unit cost · PKR<input class="unit" placeholder="Missing" type="number" step=".01" min="0" max="100000000" value="${i.cost??''}"></label></div>
+ <label>Upload photo<input type="file" accept="image/png,image/jpeg,image/webp"></label>`
+ const get=sel=>line.querySelector(sel),sku=get('.sku'),name=get('.productName'),unit=get('.unit'),upload=get('[type=file]')
+ function preview(){
+ const img=get('img'),src=line.encoded||picture(line.image,true).replaceAll('&#38;','&')
+ img.hidden=!src
+ if(src)img.src=src
+ }
+ get('.remove').onclick=()=>line.remove()
+ let linked=!!catalog.get(normal(i.sku))
+ sku.oninput=()=>{
+ const product=catalog.get(normal(sku.value)),matchesOriginal=normal(sku.value)===normal(i.sku)
+ if(!linked&&!product)return
+ linked=!!product
+ name.value=matchesOriginal?i.name||'':product?.name||''
+ unit.value=matchesOriginal?i.cost??'':normal(sku.value)==='CTR109'?7000:''
+ line.image=matchesOriginal?i.image||'':product?.image||''
+ line.encoded=null;upload.value='';preview()
+ }
+ upload.onchange=async()=>{
+ if(!upload.files[0])return
+ line.pending=true
+ try{line.encoded=await encode(upload.files[0]);preview()}catch(e){alert(e.message);upload.value=''}
+ finally{line.pending=false}
+ }
+ preview()
  el('lines').append(line)
  }
  modal(key?'Edit order':'Add order',input('buyer','Customer',r.name)+input('code','Order ID',r.code,'text','')+input('date','Payout date',r.date,'date','')+input('usd','Payout · USD',r.usd,'number')+
- `<strong>Products</strong><p>SKU · Quantity · Unit cost in PKR</p><div id="lines"></div>
+ `<strong>Products</strong><p>Pick a Cuterex product or enter a name and upload your own photo.</p><div id="lines"></div>
  <datalist id="skus">${[...catalog.values()].map(i=>'<option value="'+esc(i.sku)+'">'+esc(i.name)+'</option>').join('')}</datalist>
- <button id="addLine" type="button">+ Add product</button><p>Changes apply to this report only.</p>`,()=>{
+ <button id="addLine" type="button">+ Add product</button><p>Changes apply to this report only.</p>`,async()=>{
  const code=el('code').value.trim().replace(/^#/,'')
  if(code&&rows.some(x=>x.key!==k&&normal(x.code)===normal(code)))return alert('Order already listed.')
  const details={code,date:el('date').value,usd:el('usd').value,name:el('buyer').value.trim()}
  const lines=[...el('lines').children]
- if(!details.name||lines.some(l=>!normal(l.firstChild.value)))return alert('Enter a customer and valid SKUs.')
- return save(s=>{
+ if(!details.name||lines.some(l=>!l.querySelector('.productName').value.trim()&&!l.querySelector('.sku').value.trim()))return alert('Enter a customer and product name or SKU.')
+ if(lines.some(l=>l.pending))return alert('Please wait for photo processing.')
+ const submit=el('modal').querySelector('.primary')
+ submit.disabled=true
+ try{
+ for(const l of lines)if(l.encoded){
+ const res=await (await media({jpeg:l.encoded.split(',')[1]})).json()
+ l.image='photo:'+res.photo;photos.set(l.image,l.encoded);l.encoded=null
+ }
+ return await save(s=>{
  if(!key)s.extra.push({...details,key:k,manual:true})
  if(!key||cents(details.usd)!==cents(r.usd))delete s.values.gross
  const items=lines.map(l=>{
- const sku=l.firstChild.value.trim(),id=l.dataset.id,product=catalog.get(normal(sku))
- const value=l.children[2].value
+ const sku=l.querySelector('.sku').value.trim(),id=l.dataset.id
+ const value=l.querySelector('.unit').value
  if(value==='')delete s.values[id];else s.values[id]=+value
- return {id,sku,name:product?.name||'Manual product',image:product?.image||'',qty:+l.children[1].value}
+ return {id,sku:sku||'Manual',name:l.querySelector('.productName').value.trim()||sku,image:l.image,qty:+l.querySelector('.qty').value}
  })
  s.orders[k]={...details,items}
  if(items.length)delete s.values['c'+k]
  })
+ }catch(e){alert(e.message)}finally{submit.disabled=false}
  })
- old.forEach(add)
- el('addLine').onclick=()=>add()
+ el('modal').className='orderModal'
+ r.items.forEach(add)
+ el('addLine').onclick=()=>{add();el('lines').lastChild.querySelector('.sku').focus()}
 }
 el('unlock').onsubmit=async event=>{
  event.preventDefault()
