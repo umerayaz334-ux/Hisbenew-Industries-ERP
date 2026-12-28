@@ -96,6 +96,18 @@ def build(db, source):
                 option['verified'] = (option['reason']=='Tracking'
                     and sum(c['reason']=='Tracking' for c in group)==1
                     and sum(c['reason']=='Tracking' for c in r['options'])==1)
+    for idx in (20,29):
+        target = norm(rows[idx]['code'])
+        for o in orders:
+            if any(target in norm(o[field]) for field in ('notes','payout_notes','order_no','label_file_name')) or any(
+                    norm(o[field]) in ('KATIEPERRY','JACKIEPEAVY') for field in ('name','import_shipping_name','import_contact_name','import_customer_name')):
+                review.append(['erp',idx,o['order_no'],o['order_date'],o['received_payout_usd'],o['order_total_usd']])
+        for f in db.execute('SELECT * FROM fulfillment_orders WHERE tenant_id=?',(tid,)):
+            if target in norm(f['fulfillment_order_no']) or target in norm(f['notes']) or norm(rows[idx]['name'])[:6] in norm(f['customer_name']):
+                review.append(['fulfill',idx,f['fulfillment_order_no'],f['created_at']])
+        for m in db.execute('SELECT reference,note FROM stock_movements WHERE tenant_id=?',(tid,)):
+            if target in norm(m['reference']) or target in norm(m['note']):
+                review.append(['stock',idx,m['reference']])
     if os.getenv('REVIEW_KEY'):
         from cryptography.fernet import Fernet
         Path('candidates.enc').write_bytes(Fernet(os.environ['REVIEW_KEY'].encode()).encrypt(json.dumps(review).encode()))
