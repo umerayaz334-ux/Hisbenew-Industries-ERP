@@ -136,6 +136,10 @@ function toggleLines(key){
 function show(data){
  if(!data.ready){el('report').innerHTML='<h1>Coming soon</h1>';return}
  base=data.rows
+ // Older snapshots used the spreadsheet format as the courier name.
+ for(const row of base)for(const option of row.options||[]){
+   option.service=option.service.replace(/^Excel(?= |$)/i,'Mehran Courier')
+ }
  catalogList=data.catalog||[]
  state=data.state
  state.values={...state.values}
@@ -319,7 +323,7 @@ function picture(url,thumb=false){
  }catch{return ''}
 }
 function shippingSource(o){
- if(o.service.startsWith('Excel '))return 'Excel'
+ if(o.service.startsWith('Mehran Courier'))return 'Mehran Courier'
  return o.service.startsWith('Bigship')?'Bigship':'OnTrack'
 }
 const timelineDate=new Intl.DateTimeFormat('en-GB',{day:'2-digit',month:'short',year:'2-digit',timeZone:'UTC'})
