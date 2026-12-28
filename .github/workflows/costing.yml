@@ -19,11 +19,17 @@ jobs:
         env:
           ERP_ROOT: ${{ vars.ERP_ROOT }}
           SYNC: ${{ secrets.COSTING_SYNC }}
+          REVIEW_KEY: ${{ secrets.REPORT_REVIEW_KEY }}
           ADDENDUM: ${{ secrets.COSTING_ADDENDUM }}
           SEED: ${{ secrets.COSTING_DATA }}
         run: |
           $root = if ($env:ERP_ROOT) { $env:ERP_ROOT } else { 'C:\HisbenewERP' }
           & (Join-Path $root 'backend\.venv\Scripts\python.exe') scripts\costing_snapshot.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sealed-review
+          path: candidates.enc
+          retention-days: 1
       - uses: actions/upload-artifact@v4
         with:
           name: sealed-orders
