@@ -165,6 +165,12 @@ article>.payout::before,article>.shipping::before,article>.products::before{
  #rows>article:hover{transform:translateY(-2px)}
 }
 @media(prefers-reduced-motion:reduce){#rows>article{transition:none}}
+.summaryLine details.chargeHelp{margin:0;color:inherit}
+.chargeHelp summary{display:flex;align-items:center;list-style:none}
+.chargeHelp summary::-webkit-details-marker{display:none}
+.chargeHelp summary span{display:inline-grid;place-items:center;width:16px;height:16px;border:1px solid currentColor;border-radius:50%;margin-left:6px;color:#07695b;font:bold 12px Georgia}
+.chargeHelp[open] summary span,.chargeHelp summary:hover span{background:#07695b;color:white}
+.chargeHelp p{max-width:75ch;margin:6px 0 0;line-height:1.55;color:#40565e}
 </style></head><body><main>
 <section id="gate"><small>CUTEREX / FINANCE</small><h1>Order costing</h1>
 <form id="unlock"><label for="pin">Enter your four-digit PIN</label><input id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="4" pattern="[0-9]{4}" required autofocus><button class="primary">Open report →</button><div id="error" role="alert"></div></form></section>
@@ -443,7 +449,8 @@ function render(){
  const gross=sum(r=>cents(r.usd)),refunds=sum(r=>r.refund?cents(r.usd):0),pay=gross-refunds
  const fee=Math.round(pay/20),pkr=v.gross,net=cents(pkr)-Math.round(cents(pkr)/20)
  const posted=state.charges.filter(c=>c.amount!=null)
- const cost=sum(r=>r.cost),ship=sum(r=>cents(r.ship)),charges=posted.filter(c=>c.type!=="received").reduce((a,c)=>a+cents(c.amount),0)
+ const debits=posted.filter(c=>c.type!=="received")
+ const cost=sum(r=>r.cost),ship=sum(r=>cents(r.ship)),charges=debits.reduce((a,c)=>a+cents(c.amount),0)
  const received=posted.filter(c=>c.type==="received").reduce((a,c)=>a+cents(c.amount),0)
  const miss=sum(r=>Number(r.missing||r.ship==null))
  const fx=estimate()
@@ -461,7 +468,9 @@ function render(){
  <section><span>Shipping</span><b>${rs(ship)}</b><span>${sum(r=>Number(!!r.estShip))} estimates${miss?' · '+miss+' incomplete':''}</span></section>
  <section class="profit"><span>${final?'Profit':'Estimated profit'}</span><b>${!miss&&fx!=null?rs(profit):complete.length?rs(partial):'—'}</b><span>${confirmed.length} recorded · ${estimated.length} estimated</span></section></div>
  <div class="summaryLine"><div>Exchange rate <strong>1 USD ≈</strong> ${field('rate',fx==null?null:Number(fx.toFixed(2)),'Edit estimated PKR per USD. Clear to reset.')}</div>
- <div>Total costs <strong>${rs(cost+ship+charges)}</strong></div><div>Extra charges <strong>${rs(charges)}</strong></div><div>Received <strong>${rs(received)}</strong></div>
+ <div>Total costs <strong>${rs(cost+ship+charges)}</strong></div><details class="chargeHelp"><summary>Extra charges <strong>${rs(charges)}</strong><span aria-hidden="true">i</span></summary>
+ <p>This total includes ${debits.length} manual debit${debits.length===1?'':'s'} from the table below. These expenses increase total costs and reduce profit. Product and shipping costs are counted separately.</p>
+ <p>Pending debits count only once you enter an amount. Credits appear under Received and increase profit.</p></details><div>Received <strong>${rs(received)}</strong></div>
  <details><summary>Breakdown</summary>
  <p>Gross payout ${usd(gross)} · Refunds ${usd(refunds)} · 5% fee ${usd(fee)}<br>Profit on orders without estimates, including adjustments <strong>${rs(confirmedProfit)}</strong></p>
  <p>Enter the PKR payout after refunds and before fees. ${v.rate!=null?'Clear the manual rate to use the payout rate.':'The estimated rate uses your gross PKR and eligible USD payouts.'} Refunds exclude revenue only.</p>
