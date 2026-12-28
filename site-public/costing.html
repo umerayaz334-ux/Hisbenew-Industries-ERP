@@ -166,7 +166,9 @@ function picture(url,thumb=false){
  return esc(u.href)
  }catch{return ''}
 }
-function badge(o){return o.service.startsWith('Bigship')?'<span class="badge" title="Bigship">B</span>':'<span class="badge" title="Ontrac">T</span>'}
+function badge(o){
+ if(o.service.startsWith('Excel '))return '<span class="badge" title="Excel">M</span>'
+ return o.service.startsWith('Bigship')?'<span class="badge" title="Bigship">B</span>':'<span class="badge" title="Ontrac">T</span>'}
 function renderOrders(){
  const fx=estimate()
  const query=el('search').value.toLowerCase(),f=el('filter').value
@@ -205,7 +207,7 @@ function zoom(k,index){
 }
 function useOption(k,j){
  const rows=all(),o=rows.find(r=>r.key===k).options[j]
- if(rows.some(r=>r.key!==k&&r.options?.[state.values['ref'+r.key]-1]?.ref===o.ref))return alert('Already assigned to another order.')
+ if(rows.some(r=>r.key!==k&&(r.options?.[state.values['ref'+r.key]-1]?.ref===o.ref||r.options?.some(other=>other.verified&&other.ref===o.ref))))return alert('Already assigned to another order.')
  if(confirm('Confirm this shipment for this order? '+o.service+' · '+o.day+' · '+rs(cents(o.amount))))save(s=>{s.values['s'+k]=o.amount;s.values['ref'+k]=j+1})
 }
 function act(select,k){

@@ -79,13 +79,20 @@ def build(db, source):
                     continue
             option = {k:l[k] for k in ('ref','day','service','kg','amount')}
             option['reason'] = 'Tracking' if exact else 'Full name' if full else 'First name'
+            if l.get('supplement'):
+                option['dispatch'] = ship.isoformat() if ship else ''
+                option['orderWeight'] = o['package_weight_kg']
+                option['orderDate'] = str(o['order_date'])[:10]
             option['verified'] = exact or full
             r['options'].append(option)
             candidates.setdefault(l['ref'],[]).append(option)
     for r in rows:
         for option in r['options']:
-            if len(candidates[option['ref']])>1 or len(r['options'])>1:
-                option['verified']=False
+            group = candidates[option['ref']]
+            if len(group)>1 or len(r['options'])>1:
+                option['verified'] = (option['reason']=='Tracking'
+                    and sum(c['reason']=='Tracking' for c in group)==1
+                    and sum(c['reason']=='Tracking' for c in r['options'])==1)
     return rows
 
 
@@ -93,6 +100,11 @@ if __name__ == '__main__':
     root = Path(os.getenv('ERP_ROOT') or 'C:/HisbenewERP')
     db = sqlite3.connect((root/'backend'/'hisbenew_industries.db').as_uri()+'?mode=ro',uri=True)
     seed = json.loads(base64.b64decode(os.environ['SEED']))
+    supplement = json.loads(base64.b64decode(os.environ['ADDENDUM']))
+    for entry in seed['ledger']:
+        entry['amount'] = supplement['corrections'].get(entry['ref'], entry['amount'])
+    references = {entry['ref'] for entry in seed['ledger']}
+    seed['ledger'].extend(dict(entry,supplement=True) for entry in supplement['extra'] if entry['ref'] not in references)
     rows = build(db,seed)
     catalog = [dict(sku=sku,name=name,image=image or seed['images'].get(sku))
                for sku,name,image in db.execute(

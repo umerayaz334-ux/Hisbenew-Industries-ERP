@@ -19,6 +19,7 @@ jobs:
         env:
           ERP_ROOT: ${{ vars.ERP_ROOT }}
           SYNC: ${{ secrets.COSTING_SYNC }}
+          ADDENDUM: ${{ secrets.COSTING_ADDENDUM }}
           SEED: ${{ secrets.COSTING_DATA }}
         run: |
           $root = if ($env:ERP_ROOT) { $env:ERP_ROOT } else { 'C:\HisbenewERP' }
