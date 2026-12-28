@@ -53,6 +53,9 @@ def build(db, source):
             continue
         used.add(o['id'])
         r.update(matched=True,code=o['order_no'].lstrip('#'),source=r['code'],check=code!=norm(o['order_no']))
+        companies = {norm(r['name']), norm(o['import_customer_company_name']), norm(o['company_name'])}
+        r['person'] = next((o[k].strip() for k in ('import_contact_name','import_shipping_name','import_customer_name','name')
+                            if o[k] and norm(o[k]) not in companies and '@' not in o[k] and len(o[k])<100), '')
         for item in db.execute("""
             SELECT i.id, i.quantity, p.article_no, p.name, p.image_url FROM order_items i
             JOIN products p ON p.id=i.product_id AND p.tenant_id=i.tenant_id
