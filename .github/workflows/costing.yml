@@ -1,0 +1,25 @@
+name: Refresh selected costing orders
+on:
+  push:
+    branches: [codex/cross-tenant-order-forwarding-20261028]
+    paths: ['scripts/costing_snapshot.py', '.github/workflows/costing.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  snapshot:
+    runs-on: self-hosted
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Read approved orders from live ERP
+        shell: powershell
+        env:
+          ERP_ROOT: ${{ vars.ERP_ROOT }}
+          SYNC: ${{ secrets.COSTING_SYNC }}
+          SEED: ${{ secrets.COSTING_DATA }}
+        run: |
+          $root = if ($env:ERP_ROOT) { $env:ERP_ROOT } else { 'C:\HisbenewERP' }
+          & (Join-Path $root 'backend\.venv\Scripts\python.exe') scripts\costing_snapshot.py
