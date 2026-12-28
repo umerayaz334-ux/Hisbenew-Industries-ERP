@@ -154,6 +154,7 @@ article>.payout::before,article>.shipping::before,article>.products::before{
 .shipping .edit select{grid-column:1/-1;width:100%;padding:6px}
 .shipping .edit input{width:100%;min-width:0}
 .shipping .manualEdit{display:inline-flex;gap:5px;align-items:center;color:#07695b;background:none;border:0;padding:4px 0;text-decoration:underline;text-underline-offset:3px}
+.undoRefund{position:relative;z-index:1;padding:3px 6px;border:0;background:#f6f6f6;text-decoration:underline;text-underline-offset:2px;color:#07695b;font-size:13px}
 </style></head><body><main>
 <section id="gate"><small>CUTEREX / FINANCE</small><h1>Order costing</h1>
 <form id="unlock"><label for="pin">Enter your four-digit PIN</label><input id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="4" pattern="[0-9]{4}" required autofocus><button class="primary">Open report →</button><div id="error" role="alert"></div></form></section>
@@ -507,7 +508,7 @@ function renderOrders(){
  <div class="orderLine">${timeline(r)}
  <select aria-label="Order actions" onchange="act(this,'${k}')"><option value="">Actions</option><option value="edit">Edit order</option><option value="refund">${r.refund?'Undo refund':'Mark as refunded'}</option><option value="amazon">Fulfilled from Amazon inventory</option>${am!=null?'<option value="direct">Direct shipping</option>':r.ship!=null&&!r.estShip?'<option value="clear">Remove shipping cost</option>':''}</select></div>
  <div class="buyer"><small>#${esc(r.code||'No ID')}</small>
- ${r.refund?'<em>Refunded</em>':''}
+ ${r.refund?`<em>Refunded</em> <button type="button" class="undoRefund" onclick="setRefund('${k}',false)">Undo refund</button>`:''}
  <details class="buyerDetails"><summary><strong>${esc(r.name)}</strong>${r.country?`<span class="country">${esc(r.country)}</span>`:''}<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></summary>
  <div class="destination"><b>${esc(r.addressSource||'Address')}</b><address>${esc(r.destination||'No address on file')}</address></div></details>${r.person?`<div class="person" title="${r.companyContact?'Cuterex company contact':'Order contact'}">${esc(r.person)}</div>`:""}${r.manual||r.check||!r.matched?`<span class="sub">${r.manual?'Manual':r.check?'Check ID '+esc(r.source||'by name'):'Unmatched'}</span>`:''}
  </div>
@@ -544,10 +545,19 @@ function useOption(k,j){
  if(rows.some(r=>r.key!==k&&(r.options?.[state.values['ref'+r.key]-1]?.ref===o.ref||r.options?.some(other=>other.verified&&other.ref===o.ref))))return alert('Already assigned to another order.')
  if(confirm('Confirm this shipment for this order? '+o.service+' · '+o.day+' · '+rs(cents(o.amount))))save(s=>{s.values['s'+k]=o.amount;delete s.values['carrier'+k];s.values['ref'+k]=j+1})
 }
+function setRefund(k,refunded){
+ if(busy)return
+ const question=refunded?'Mark this order as refunded and exclude its payout?':'Remove the refunded mark and include this order in payouts again?'
+ const warning=state.values.gross!=null?' You will need to re-enter the gross PKR payout.':''
+ if(confirm(question+' This only changes the costing report.'+warning))save(s=>{
+ s.values['r'+k]=refunded?1:0
+ delete s.values.gross
+ })
+}
 function act(select,k){
  const a=select.value;select.value=''
  if(a==='edit')editOrder(k)
- if(a==='refund'&&confirm('Change refund status in this report? Re-enter the gross PKR payout after this change.'))save(s=>{s.values['r'+k]=s.values['r'+k]?0:1;delete s.values.gross})
+ if(a==='refund')setRefund(k,!state.values['r'+k])
  if(a==='amazon')amazon(k)
  if(a==='clear'&&confirm('Remove this shipping cost from the report?'))save(s=>{delete s.values['carrier'+k];delete s.values['s'+k];delete s.values['ref'+k];s.values['ignore'+k]=1})
  if(a==='direct')save(s=>{delete s.values['a'+k];delete s.values['fx'+k]})
