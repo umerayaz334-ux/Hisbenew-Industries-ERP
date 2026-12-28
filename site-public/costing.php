@@ -24,6 +24,7 @@ $changes="$dir/changes.json";
 if (isset($input['sync'])) {
     if (!hash_equals('SYNC_HASH',hash('sha256',(string)$input['sync']))) finish([],403);
     if (count($input['rows']??[])!==34) finish([],400);
+    if (isset($input['catalog'])) storeFile("$dir/catalog.json",$input['catalog']);
     storeFile($base,$input['rows']);
     finish(['ok'=>true]);
 }
@@ -37,6 +38,26 @@ if (!password_verify((string)($input['pin']??''),'PIN_HASH')) {
     $limits[$ip]=[$now,($limits[$ip][1]??0)+1];
     storeFile($file,$limits);
     finish([],403);
+}
+if (isset($input['photo'])) {
+    $id=$input['photo'];
+    if (!is_string($id)||!preg_match('/^[0-9a-f]{64}$/D',$id)||!is_file("$dir/$id.bin")) finish([],404);
+    header('Content-Type: image/jpeg');
+    header('X-Content-Type-Options: nosniff');
+    readfile("$dir/$id.bin");
+    exit;
+}
+if (isset($input['jpeg'])) {
+    $data=base64_decode($input['jpeg'],true);
+    if (!$data || strlen($data)>300000) finish([],422);
+    $size=@getimagesizefromstring($data);
+    if (!$size||$size[2]!==IMAGETYPE_JPEG||max($size[0],$size[1])>1200) finish([],422);
+    $id=hash('sha256',$data);
+    if (!is_file("$dir/$id.bin")) {
+        if (count(glob("$dir/*.bin"))>=500) finish([],413);
+        if (!file_put_contents("$dir/$id.bin",$data)) finish([],503);
+    }
+    finish(['photo'=>$id]);
 }
 if (!is_file($base)) finish(['ready'=>false]);
 $state=is_file($changes)?json_decode(file_get_contents($changes),true):['version'=>0,'values'=>(object)[],'extra'=>[]];
@@ -70,4 +91,4 @@ if (isset($input['save'])) {
     storeFile($changes,$state);
     finish(['version'=>$state['version']]);
 }
-finish(['ready'=>true,'rows'=>json_decode(file_get_contents($base),true),'state'=>$state]);
+finish(['ready'=>true,'rows'=>json_decode(file_get_contents($base),true),'state'=>$state,'catalog'=>is_file("$dir/catalog.json")?json_decode(file_get_contents("$dir/catalog.json"),true):[]]);
