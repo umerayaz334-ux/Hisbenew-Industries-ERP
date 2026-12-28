@@ -78,6 +78,29 @@ article .orderLine{display:grid;justify-items:start;gap:7px;align-content:start}
  .orderLine{grid-area:date}.buyer{grid-area:buyer}.products{grid-area:products}.payout{grid-area:payout}article .shipping{grid-area:shipping}
 }
 @media(max-width:720px){article{grid-template-columns:94px minmax(0,1fr);gap:10px 14px}.products,.payout,article .shipping{grid-column:1/-1}.orderLine select{min-height:30px}}
+
+.buyerDetails{margin:3px 0;color:#182c32}
+.buyerDetails summary{display:flex;align-items:center;gap:5px;list-style:none;line-height:1.3}
+.buyerDetails summary::-webkit-details-marker{display:none}
+.buyerDetails summary strong{font-size:15px;min-width:0}
+.buyerDetails summary:hover strong{color:#07695b}
+.buyerDetails svg{flex:none;color:#476761}
+.buyerDetails[open] svg{transform:rotate(180deg)}
+.country{background:#e8eff2;border-radius:4px;font-size:11px;color:#355366;padding:2px 5px;font-weight:600;flex:none;max-width:45%}
+.destination{margin:7px 0;padding:7px 9px;border-left:2px solid #92bcb3;background:#f5f8f8;font-size:12px}
+.destination b{color:#496b66}.destination address{font-style:normal;white-space:pre-line}
+
+dialog.orderModal{width:min(680px,96vw);padding:0}
+.orderModal form{padding:0 22px}
+.orderModal h2,.orderModal form>.actions{position:sticky;background:white;z-index:2;padding:15px 0;margin:0}
+.orderModal h2{top:0;border-bottom:1px solid #e0e8e7}
+.orderModal form>.actions{bottom:0;justify-content:flex-end;border-top:1px solid #e0e8e7;margin-top:16px}
+.orderFields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px;margin-bottom:12px}
+.orderFields h3,.orderFields .full{grid-column:1/-1}
+.orderFields h3{margin:10px 0 0;color:#096657;font-size:15px}
+.orderFields label{font-size:13px;font-weight:550;min-width:0}
+.orderFields input,.orderFields textarea{display:block;width:100%;min-width:0;border:1px solid #cedada;border-radius:8px;margin:5px 0 0;padding:9px 10px;font:400 14px/1.4 system-ui;color:inherit;resize:vertical}
+@media(max-width:520px){.orderModal form{padding:0 12px}.orderFields{gap:8px}.orderFields input{font-size:13px;padding:8px 4px}.orderFields label:nth-child(2),.orderFields label:nth-child(3){grid-column:1/-1}}
 </style></head><body><main>
 <section id="gate"><small>CUTEREX / FINANCE</small><h1>Order costing</h1>
 <form id="unlock"><label for="pin">Enter your four-digit PIN</label><input id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="4" pattern="[0-9]{4}" required autofocus><button class="primary">Open report →</button><div id="error" role="alert"></div></form></section>
@@ -112,7 +135,7 @@ function show(data){
  <div id="summary"></div>
  <div class="bar"><h2 id="count"></h2><div class="actions"><input type="search" id="search" placeholder="Search orders, people or SKUs" oninput="renderOrders()" aria-label="Search orders">
  <select id="filter" onchange="renderOrders()"><option value="">All orders</option><option value="complete">Without estimates</option><option value="est">Estimated costs</option><option value="missing">Needs actual costs</option><option value="ship">Needs shipping cost</option><option value="refund">Refunded</option><option value="unlinked">Unmatched</option></select></div></div>
- <div class="labels"><span>Date</span><span>Customer &amp; order</span><span>Products &amp; unit cost</span><span>Payout</span><span>Order summary</span></div>
+ <div class="labels"><span>Payout date</span><span>Customer &amp; order</span><span>Products &amp; unit cost</span><span>Payout</span><span>Order summary</span></div>
  <div id="rows"></div>
  <dialog id="modal"></dialog><dialog id="photo" onclick="this.close()"></dialog>`
  render()
@@ -291,17 +314,18 @@ function renderOrders(){
  const fx=estimate()
  const query=el('search').value.toLowerCase(),f=el('filter').value
  const rows=all().filter(r=>(!f||({complete:!r.estimated&&!r.missing&&r.ship!=null,est:r.estimated,missing:r.estimated||r.missing||r.ship==null,ship:r.estShip||r.ship==null,refund:r.refund,unlinked:!r.matched&&!r.manual})[f])&&
- [r.code,r.name,r.person,...r.items.map(i=>i.sku+' '+i.name)].join(' ').toLowerCase().includes(query))
+ [r.code,r.name,r.person,r.country,r.destination,...r.items.map(i=>i.sku+' '+i.name)].join(' ').toLowerCase().includes(query))
  el('count').textContent=rows.length+' orders'
  el('rows').innerHTML=rows.map(r=>{
  const k=r.key,v=state.values,am=v['a'+k],opts=r.options||[]
  const ref=v['ref'+k],chosen=opts.find((o,j)=>ref===j+1||(!ref&&o.verified&&!v['ignore'+k]))
  return `<article class="${r.refund?'refunded':''}">
- <div class="orderLine"><time>${esc(r.date||'Undated')}</time>
+ <div class="orderLine"><time title="Payout date">${esc(r.date||'Undated')}</time>
  <select aria-label="Order actions" onchange="act(this,'${k}')"><option value="">Actions</option><option value="edit">Edit order</option><option value="refund">${r.refund?'Undo refund':'Mark as refunded'}</option><option value="amazon">Fulfilled from Amazon inventory</option>${am!=null?'<option value="direct">Direct shipping</option>':r.ship!=null&&!r.estShip?'<option value="clear">Remove shipping cost</option>':''}</select></div>
  <div class="buyer"><small>#${esc(r.code||'No ID')}</small>
  ${r.refund?'<em>Refunded</em>':''}
- <h3>${esc(r.name)}</h3>${r.person?`<div class="person" title="${r.companyContact?'Cuterex company contact':'Order contact'}">${esc(r.person)}</div>`:""}${r.manual||r.check||!r.matched?`<span class="sub">${r.manual?'Manual':r.check?'Check ID '+esc(r.source||'by name'):'Unmatched'}</span>`:''}
+ <details class="buyerDetails"><summary><strong>${esc(r.name)}</strong>${r.country?`<span class="country">${esc(r.country)}</span>`:''}<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></summary>
+ <div class="destination"><b>${esc(r.addressSource||'Address')}</b><address>${esc(r.destination||'No address on file')}</address></div></details>${r.person?`<div class="person" title="${r.companyContact?'Cuterex company contact':'Order contact'}">${esc(r.person)}</div>`:""}${r.manual||r.check||!r.matched?`<span class="sub">${r.manual?'Manual':r.check?'Check ID '+esc(r.source||'by name'):'Unmatched'}</span>`:''}
  </div>
  <div class="products">${r.items.map((i,index)=>`<div class="item" ${index>=2&&!expanded.has(k)&&!query?'hidden':''}>
  ${picture(i.image)?`<button class="thumb" onclick="zoom('${k}',${index})"><img loading="lazy" referrerpolicy="no-referrer" src="${picture(i.image,true)}" alt="${esc(i.sku)}"></button>`:''}
@@ -446,13 +470,34 @@ function editOrder(key){
  preview()
  el('lines').append(line)
  }
- modal(key?'Edit order':'Add order',input('buyer','Customer',r.name)+input('code','Order ID',r.code,'text','')+input('date','Payout date',r.date,'date','')+input('usd','Payout · USD',r.usd,'number')+
- `<strong>Products</strong><p>Pick a Cuterex product or enter a name and upload your own photo.</p><div id="lines"></div>
+ modal(key?'Edit order':'Add order',`
+ <div class="orderFields">
+ <h3>Customer</h3>
+ ${input('buyer','Business name',r.name)}
+ ${input('person','Customer name',r.person,'text','')}
+ <label class="full">Shipping address<textarea id="destination" rows="3" maxlength="900" autocomplete="off">${esc(r.destination)}</textarea></label>
+ <label>Country<input id="country" list="countries" maxlength="45" value="${esc(r.country)}"><datalist id="countries"><option value="USA"><option value="Canada"></datalist></label>
+ ${input('code','Order ID',r.code,'text','')}
+ <h3>Dates &amp; payout</h3>
+ ${input('orderDate','Order date',r.orderDate,'date','')}
+ ${input('shipDate','Ship date',r.shipDate,'date','')}
+ ${input('deliveryDate','Delivery date',r.deliveryDate,'date','')}
+ ${input('date','Payout date',r.date,'date','')}
+ ${input('usd','Payout · USD',r.usd,'number')}
+ <div class="full sub">Edits are saved to this report only. ERP orders stay unchanged.</div>
+ <h3>Products</h3></div><div id="lines"></div>
  <datalist id="skus">${[...catalog.values()].map(i=>'<option value="'+esc(i.sku)+'">'+esc(i.name)+'</option>').join('')}</datalist>
- <button id="addLine" type="button">+ Add product</button><p>Changes apply to this report only.</p>`,async()=>{
+ <button id="addLine" type="button">+ Add product</button>`,async()=>{
  const code=el('code').value.trim().replace(/^#/,'')
  if(code&&rows.some(x=>x.key!==k&&normal(x.code)===normal(code)))return alert('Order already listed.')
  const details={code,date:el('date').value,usd:el('usd').value,name:el('buyer').value.trim()}
+ const originalRow=base.find(b=>b.key===k)||{}
+ for(const field of ['destination','country','person','orderDate','shipDate','deliveryDate']){
+ const value=el(field).value.trim()
+ if(value!==(originalRow[field]||''))details[field]=value
+ }
+ if('destination' in details)details.addressSource='Edited address'
+ if('person' in details)details.companyContact=false
  const lines=[...el('lines').children]
  if(!details.name||lines.some(l=>!l.querySelector('.productName').value.trim()&&!l.querySelector('.sku').value.trim()))return alert('Enter a customer and product name or SKU.')
  if(lines.some(l=>l.pending))return alert('Please wait for photo processing.')
