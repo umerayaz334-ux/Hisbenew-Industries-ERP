@@ -45,7 +45,28 @@ article .shipping{padding-left:16px}.shipping .metric{min-height:29px}.shipping 
 .item[hidden]{display:none}.item{gap:10px}.thumb img{width:52px;height:52px}.info .sub{line-height:1.45;margin-top:2px}.info .sub+.sub{color:#147466}.item .right{flex-shrink:0}.item .right .sub{font-size:11px;margin-top:3px}.products .more{border:none;background:none;color:#07695b;padding:6px 0 0}
 @media(max-width:1040px){.labels{display:none}article{grid-template-columns:1fr 1.35fr;gap:14px}article .shipping{grid-column:auto;padding:0;border:none}article .payout{text-align:right}.overview{grid-template-columns:repeat(4,1fr)}.overview .profit{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;padding-block:10px}}
 @media(max-width:720px){main{padding:16px 12px 36px}header{gap:14px;margin-bottom:14px}header .actions{width:100%}header button{font-size:13px;padding:8px 10px}header .primary{margin-left:auto}.overview{grid-template-columns:repeat(2,minmax(0,1fr))}.overview section{padding:11px 12px;border-bottom:1px solid #ebeeef;gap:0}.overview .profit{display:grid;grid-template-columns:1fr auto;gap:0 4px}.profit span:last-child{grid-column:1/-1}.overview span,.summaryLine{font-size:12px}.summaryLine{gap:8px 15px;padding:10px 12px}.summaryLine details{margin:0}.bar{margin:16px 0 10px}.bar .actions{display:flex;width:100%;gap:8px}.bar input{flex:1;width:0;min-width:0}.bar select{max-width:40%}article{grid-template-columns:1fr;gap:11px;padding:14px}article>div{padding:0}article .payout{display:flex;align-items:center;justify-content:space-between;text-align:right}.payout .money{margin:0}.payout .sub{line-height:1.45}.products{padding-block:12px;border-block:1px solid #edf0f1}.item .info{min-width:80px}.thumb img{width:44px;height:44px}article .shipping{padding:0}.bar input,.bar select{font-size:13px;padding-inline:9px}}
-#entryType{display:block;margin:5px 0;width:100%}#effect{font-size:13px}.removeEntry{margin-bottom:14px;color:#993d38}.credit{color:#05664e;background:#e6f6ed}.debit{color:#95392c;background:#fff3ef}</style></head><body><main>
+#entryType{display:block;margin:5px 0;width:100%}#effect{font-size:13px}.removeEntry{margin-bottom:14px;color:#993d38}.credit{color:#05664e;background:#e6f6ed}.debit{color:#95392c;background:#fff3ef}
+.shipping .conversion{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;width:100%;gap:3px 5px;margin:0 0 3px;padding:6px 8px;background:#f2f6f8;border:1px solid #e3eaee;border-radius:6px;color:#203948;font-size:13px;font-variant-numeric:tabular-nums}
+.conversion span,.conversion strong{white-space:nowrap}
+.conversion .exchange{font-weight:500;color:#526776;font-size:12px}
+.conversion .arrow{display:flex;align-items:center;flex:1;color:#658089;font-size:16px;line-height:1;margin-right:3px}.conversion .arrow:before{content:"";flex:1;border-top:1px dashed #a1b5be;margin-top:2px}
+.conversion strong{margin-left:auto}
+.conversion:hover{border-color:#79a79e;background:#edf7f4}
+
+.orderLine,.identity{display:flex;align-items:center;gap:5px 9px}.identity{flex-wrap:wrap;min-width:0;line-height:1.2}
+.identity time{color:#60727a;font-size:12px;white-space:nowrap}
+.orderLine select{margin-left:auto;flex:none;padding:2px 3px;max-width:76px;min-height:25px}
+.buyer h3{margin:3px 0 1px;line-height:1.3}.buyer .person{margin:0;line-height:1.35}
+@media(min-width:1041px){
+ article{padding-block:9px}
+ .shipping .metric{min-height:25px}.shipping .result{padding-block:4px;margin-top:3px}
+ .payout .money{margin:0 0 2px}.payout .sub{line-height:1.65}
+ .item{padding:5px 0}.item .thumb img{width:50px;height:50px}
+ .shipping .conversion{padding-block:4px;margin-bottom:0}
+ .orderLine{align-items:flex-start}.identity{padding-top:5px}
+}
+@media(max-width:720px){article{padding:12px;gap:8px}.products{padding-block:8px}.orderLine select{min-height:32px}}
+</style></head><body><main>
 <section id="gate"><small>CUTEREX / FINANCE</small><h1>Order costing</h1>
 <form id="unlock"><label for="pin">Enter your four-digit PIN</label><input id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="4" pattern="[0-9]{4}" required autofocus><button class="primary">Open report →</button><div id="error" role="alert"></div></form></section>
 <section id="report" hidden></section></main>
@@ -264,10 +285,10 @@ function renderOrders(){
  const k=r.key,v=state.values,am=v['a'+k],opts=r.options||[]
  const ref=v['ref'+k],chosen=opts.find((o,j)=>ref===j+1||(!ref&&o.verified&&!v['ignore'+k]))
  return `<article class="${r.refund?'refunded':''}">
- <div><div class="row"><small>#${esc(r.code||'No ID')}</small>
+ <div class="buyer"><div class="orderLine"><div class="identity"><small>#${esc(r.code||'No ID')}</small><time>${esc(r.date||'Undated')}</time></div>
  <select aria-label="Order actions" onchange="act(this,'${k}')"><option value="">Actions</option><option value="edit">Edit order</option><option value="refund">${r.refund?'Undo refund':'Mark as refunded'}</option><option value="amazon">Fulfilled from Amazon inventory</option>${am!=null?'<option value="direct">Direct shipping</option>':r.ship!=null&&!r.estShip?'<option value="clear">Remove shipping cost</option>':''}</select></div>
  ${r.refund?'<em>Refunded</em>':''}
- <h3>${esc(r.name)}</h3>${r.person?`<div class="person">${esc(r.person)}</div>`:""}<span class="sub">${esc(r.date||'Undated')} · ${r.manual?'Manual':r.check?'Check ID '+esc(r.source||'by name'):r.matched?'Cuterex':'Unmatched'}</span>
+ <h3>${esc(r.name)}</h3>${r.person?`<div class="person">${esc(r.person)}</div>`:""}${r.manual||r.check||!r.matched?`<span class="sub">${r.manual?'Manual':r.check?'Check ID '+esc(r.source||'by name'):'Unmatched'}</span>`:''}
  </div><div class="payout"><div class="money">${usd(cents(r.usd))}</div>
  <span class="sub">${r.refund?'Excluded from payout':fx==null?'Enter exchange rate':`≈ ${rs(Math.round(cents(r.usd)*fx))} gross<br><strong>≈ ${rs(Math.round(cents(r.usd)*fx*.95))} after 5%</strong>`}</span></div>
  <div class="products">${r.items.map((i,index)=>`<div class="item" ${index>=2&&!expanded.has(k)&&!query?'hidden':''}>
@@ -279,10 +300,10 @@ function renderOrders(){
  ${r.items.length>2&&!query?`<button class="more" onclick="toggleLines('${k}')">${expanded.has(k)?'Show less ↑':'+ Show '+(r.items.length-2)+' more'}</button>`:''}</div>
  <div class="shipping">
  <div class="metric"><span><button type="button" class="disclosure" title="Shipping details" aria-controls="shipment-${k}" aria-expanded="false" onclick="const panel=el(this.getAttribute('aria-controls'));panel.hidden=!panel.hidden;this.setAttribute('aria-expanded',String(!panel.hidden))">${am!=null?'Amazon Fulfilled':chosen?shippingSource(chosen):opts.length&&(r.ship==null||r.estShip)?'Review shipping':'Shipping'}<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button> ${r.estShip?'<em>Est.</em>':''}</span>
- ${am!=null?`<button class="amount" onclick="amazon('${k}')">${rs(cents(r.ship))}</button>`:field('s'+k,r.ship,'Edit shipping · PKR')}</div>
+ ${am!=null?`<button type="button" class="conversion" title="Edit Amazon fee and exchange rate" onclick="amazon('${k}')"><span>${usd(cents(am))}</span><span class="exchange">× ${fmt(v['fx'+k])}</span><span class="arrow">→</span><strong>${rs(cents(r.ship))}</strong></button>`:field('s'+k,r.ship,'Edit shipping · PKR')}</div>
  <div id="shipment-${k}" class="shipmentInfo" hidden>
  <div class="metric"><span>Products</span><strong>${rs(r.cost)}</strong></div>
- ${am!=null?`Amazon Fulfilled · ${usd(cents(am))} at Rs ${fmt(v['fx'+k])} / USD`:chosen?`${esc(chosen.service)} · ${chosen.kg} kg<br>${esc(chosen.day)} · ${esc(chosen.reason)} match`:r.estShip?'Shipping estimate from similar orders':'Manual shipping'}
+ ${am!=null?'Amazon shipping fee included in total cost.':chosen?`${esc(chosen.service)} · ${chosen.kg} kg<br>${esc(chosen.day)} · ${esc(chosen.reason)} match`:r.estShip?'Shipping estimate from similar orders':'Manual shipping'}
  ${r.estCost?'<br>Estimated product cost from payout':''}
  ${am==null&&opts.length&&!chosen&&(r.ship==null||r.estShip)?`<div class="options">${opts.map((o,j)=>`<button onclick="useOption('${k}',${j})">${shippingSource(o)} · Review ${esc(o.reason.toLowerCase())} · ${rs(cents(o.amount))}<span class="sub">${esc(o.service)} · ${esc(o.day)} · ${o.kg} kg</span></button>`).join('')}</div>`:''}
  </div>
