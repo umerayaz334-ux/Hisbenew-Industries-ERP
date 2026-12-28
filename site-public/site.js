@@ -588,6 +588,7 @@
         method:'POST', keepalive:true, headers:{'Content-Type':'application/json'},
         body: JSON.stringify({
           session_id: sessionId, tenant_slug: 'hisbenew', view_key: viewKey, source, visit_key: visitKey,
+          page_title: (location.pathname === '/' ? 'Home' : location.pathname.slice(0,120)) + ' · via ' + source,
           foreground: !document.hidden, page_path: location.pathname, product_id: product ? Number(product[1]) : null,
           visible_seconds: Math.min(86400, Math.floor(elapsed / 1000))
         })

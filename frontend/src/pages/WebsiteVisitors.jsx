@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import api from "../api/api";
 import { parseUtcLocal, formatUtcLocal } from "../utils/dateUtils";
 import "./WebsiteVisitors.css";
+import { recentInsights } from "./recentInsights";
 
 const flags = import.meta.glob("../../node_modules/flag-icons/flags/4x3/*.svg", {
   query: "?url&no-inline", import: "default", eager: true
@@ -90,6 +91,7 @@ function InsightList({ title, unit, rows, pages = false }) {
 }
 
 function VisitorInsights() {
+  const cache = useRef(new Map());
   const [open, setOpen] = useState(false);
   const [days, setDays] = useState(7);
   const [data, setData] = useState(null);
@@ -102,7 +104,10 @@ function VisitorInsights() {
     let timer;
     async function refresh() {
       try {
-        const response = await api.get("/visitor-chat/insights", {params:{days}, signal:controller.signal});
+        const response = await api.get("/visitor-chat/insights", {params:{days}, signal:controller.signal}).catch(async error=>{
+          if (error.response?.status !== 404 || controller.signal.aborted) throw error;
+          return {data:await recentInsights(days,controller.signal,cache.current)};
+        });
         if (controller.signal.aborted) return;
         setData(response.data);
         setFailed(false);
@@ -150,7 +155,7 @@ function VisitorInsights() {
               </button>)}
               {bucket && <div className="vi-hint" role="tooltip">
                 {time(bucket.start)} – {time(Date.parse(bucket.start)+(days===1?3600000:86400000))}
-                <strong>{bucket.count} visitors</strong>
+                <strong>{bucket.count} {bucket.count===1?"visitor":"visitors"}</strong>
                 {bucket.locations.map(([place,num])=><div key={place}>{place} · {num}</div>)}
               </div>}
             </div>
@@ -160,7 +165,7 @@ function VisitorInsights() {
           <InsightList title="Top pages" unit="Views" rows={data.pages} pages/>
           <InsightList title="Sources" unit="Visits" rows={data.sources}/>
         </div>
-        <p className="vi-ins-note">{data.limited && "Latest 30,000 page views only. "}Visitors count browser IDs. Time averages recorded foreground time per timed visit. Locations are approximate. Unknown means no source was recorded.</p>
+        <p className="vi-ins-note">{data.sample && "Recent activity sample · up to 40 visitors and 160 events each. "}{data.failures>0 && data.failures+" histories unavailable. "}{data.limited && "Latest 30,000 page views only. "}Visitors count browser IDs. Time averages recorded foreground time per timed visit. Locations are approximate. Unknown means no source was recorded.</p>
       </>}
     </div>
   </section>;
