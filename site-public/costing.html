@@ -150,6 +150,9 @@ article>.payout::before,article>.shipping::before,article>.products::before{
 #charges td button:hover{color:#007462}
 #charges td .trash{color:#ae4538}#charges td .trash:hover{color:#802318}
 #deleteEntry .primary{background:#aa3529}#deleteEntry p{overflow-wrap:anywhere}#deleteEntry [role=alert]{color:#a1361d;margin-bottom:12px}
+.shipping .edit{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px;width:100%;margin:5px 0}
+.shipping .edit select{grid-column:1/-1;width:100%;padding:6px}
+.shipping .edit input{width:100%;min-width:0}
 </style></head><body><main>
 <section id="gate"><small>CUTEREX / FINANCE</small><h1>Order costing</h1>
 <form id="unlock"><label for="pin">Enter your four-digit PIN</label><input id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="4" pattern="[0-9]{4}" required autofocus><button class="primary">Open report →</button><div id="error" role="alert"></div></form></section>
@@ -287,7 +290,7 @@ function reconcile(before,draft,latest){
  function groups(section,key){
  if(section==='orders')return [key,'payout']
  if(section!=='values')return [section]
- const match=/^(s|ref|ignore|a|fx|r|c)([pm]\d+)$/.exec(key)
+ const match=/^(s|ref|carrier|ignore|a|fx|r|c)([pm]\d+)$/.exec(key)
  if(match)return match[1]==='r'?[match[2],'payout']:[match[2]]
  if(key==='gross')return ['payout']
  const id=key.replace(/^source_/,'')
@@ -374,10 +377,29 @@ async function save(change){
 function field(key,value,title){
  return '<button title="'+esc(title)+'" class="'+(value==null?'missing':'amount')+'" onclick="inlineEdit(this,\''+key+'\','+(value??'null')+')">'+(value==null?'Missing':rs(cents(value)))+'</button>'
 }
+const couriers=['','Mehran Courier','Bigship','OnTrack','Other']
+function carrierFor(row){
+ const v=state.values,k=row.key,ref=v['ref'+k]
+ const match=row.options?.find((o,j)=>ref===j+1||(!ref&&o.verified&&!v['ignore'+k]))
+ return match?couriers.indexOf(shippingSource(match)):v['carrier'+k]||0
+}
+function courierSelect(id,current){
+ return '<select aria-label="Courier" id="'+id+'">'+couriers.map((name,i)=>'<option value="'+i+'" '+(current===i?'selected':'')+'>'+(name||'Select courier')+'</option>').join('')+'</select>'
+}
+function directCost(v,k,carrier,amount){
+ v['ignore'+k]=1
+ delete v['ref'+k]
+ if(carrier)v['carrier'+k]=carrier
+ else delete v['carrier'+k]
+ if(amount==='')delete v['s'+k]
+ else v['s'+k]=Number(amount)
+}
 function inlineEdit(button,key,value){
  const f=document.createElement('form')
  f.className='edit'
  f.innerHTML='<input aria-label="Amount in PKR" placeholder="PKR" type="number" step=".01" min="0" max="1000000000" value="'+(value??'')+'"><button class="primary" title="Save">✓</button><button type="button" title="Cancel">×</button>'
+ const shipping=/^s[pm]\d+$/.test(key)
+ if(shipping)f.insertAdjacentHTML('afterbegin',courierSelect('inline-'+key,carrierFor(all().find(row=>row.key===key.slice(1)))))
  button.replaceWith(f)
  const input=f.querySelector('input')
  if(key==='rate')input.min='0.01'
@@ -386,8 +408,8 @@ function inlineEdit(button,key,value){
  f.lastChild.onclick=cancel
  f.onkeydown=e=>{if(e.key==='Escape')cancel()}
  f.onsubmit=e=>{e.preventDefault();save(s=>{
- if(input.value==='')delete s.values[key];else s.values[key]=Number(input.value)
- if(key.startsWith('sp')||key.startsWith('sm')){s.values['ignore'+key.slice(1)]=1;delete s.values['ref'+key.slice(1)]}
+ if(shipping)directCost(s.values,key.slice(1),+f.querySelector('select').value,input.value)
+ else if(input.value==='')delete s.values[key];else s.values[key]=Number(input.value)
  })}
 }
 function estimate(){
@@ -493,7 +515,7 @@ function renderOrders(){
  <div class="payout"><div class="money">${usd(cents(r.usd))}</div>
  <span class="sub">${r.refund?'Excluded from payout':fx==null?'Enter exchange rate':`≈ ${rs(Math.round(cents(r.usd)*fx))} gross<br><strong>≈ ${rs(Math.round(cents(r.usd)*fx*.95))} after 5%</strong>`}</span></div>
  <div class="shipping">
- <div class="metric"><span><button type="button" class="disclosure" title="Shipping details" aria-controls="shipment-${k}" aria-expanded="false" onclick="const panel=el(this.getAttribute('aria-controls'));panel.hidden=!panel.hidden;this.setAttribute('aria-expanded',String(!panel.hidden))">${am!=null?'Amazon Fulfilled':chosen?shippingSource(chosen):opts.length&&(r.ship==null||r.estShip)?'Review shipping':'Shipping'}<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button> ${r.estShip?'<em>Est.</em>':''}</span>
+ <div class="metric"><span><button type="button" class="disclosure" title="Shipping details" aria-controls="shipment-${k}" aria-expanded="false" onclick="const panel=el(this.getAttribute('aria-controls'));panel.hidden=!panel.hidden;this.setAttribute('aria-expanded',String(!panel.hidden))">${am!=null?'Amazon Fulfilled':chosen?shippingSource(chosen):couriers[v['carrier'+k]]|| (opts.length&&(r.ship==null||r.estShip)?'Review shipping':'Shipping')}<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button> ${r.estShip?'<em>Est.</em>':''}</span>
  ${am!=null?`<button type="button" class="conversion" title="Edit Amazon fee and exchange rate" onclick="amazon('${k}')"><span>${usd(cents(am))}</span><span class="exchange">× ${fmt(v['fx'+k])}</span><span class="arrow">→</span><strong>${rs(cents(r.ship))}</strong></button>`:field('s'+k,r.ship,'Edit shipping · PKR')}</div>
  <div id="shipment-${k}" class="shipmentInfo" hidden>
  <div class="metric"><span>Products</span><strong>${rs(r.cost)}</strong></div>
@@ -514,14 +536,14 @@ function zoom(k,index){
 function useOption(k,j){
  const rows=all(),o=rows.find(r=>r.key===k).options[j]
  if(rows.some(r=>r.key!==k&&(r.options?.[state.values['ref'+r.key]-1]?.ref===o.ref||r.options?.some(other=>other.verified&&other.ref===o.ref))))return alert('Already assigned to another order.')
- if(confirm('Confirm this shipment for this order? '+o.service+' · '+o.day+' · '+rs(cents(o.amount))))save(s=>{s.values['s'+k]=o.amount;s.values['ref'+k]=j+1})
+ if(confirm('Confirm this shipment for this order? '+o.service+' · '+o.day+' · '+rs(cents(o.amount))))save(s=>{s.values['s'+k]=o.amount;delete s.values['carrier'+k];s.values['ref'+k]=j+1})
 }
 function act(select,k){
  const a=select.value;select.value=''
  if(a==='edit')editOrder(k)
  if(a==='refund'&&confirm('Change refund status in this report? Re-enter the gross PKR payout after this change.'))save(s=>{s.values['r'+k]=s.values['r'+k]?0:1;delete s.values.gross})
  if(a==='amazon')amazon(k)
- if(a==='clear'&&confirm('Remove this shipping cost from the report?'))save(s=>{delete s.values['s'+k];delete s.values['ref'+k];s.values['ignore'+k]=1})
+ if(a==='clear'&&confirm('Remove this shipping cost from the report?'))save(s=>{delete s.values['carrier'+k];delete s.values['s'+k];delete s.values['ref'+k];s.values['ignore'+k]=1})
  if(a==='direct')save(s=>{delete s.values['a'+k];delete s.values['fx'+k]})
 }
 function modal(title,html,submit){
@@ -571,7 +593,7 @@ function amazon(k){
  const v=state.values
  modal('Amazon inventory',input('fee','Fulfillment shipping fee · USD',v['a'+k],'number')+input('rate','PKR per USD',v['fx'+k]??v.lastRate,'number')+'<p>This replaces direct shipping in this report. No inventory will be changed.</p>',()=>{
  if(+el('rate').value<=0)return alert('Enter a positive exchange rate.')
- return save(s=>{delete s.values['s'+k];delete s.values['ref'+k];s.values['ignore'+k]=1;s.values['a'+k]=+el('fee').value;s.values.lastRate=s.values['fx'+k]=+el('rate').value})
+ return save(s=>{delete s.values['carrier'+k];delete s.values['s'+k];delete s.values['ref'+k];s.values['ignore'+k]=1;s.values['a'+k]=+el('fee').value;s.values.lastRate=s.values['fx'+k]=+el('rate').value})
  })
 }
 const photos=new Map()
@@ -604,6 +626,8 @@ async function encode(file){
 }
 function editOrder(key){
  const rows=all(),r=rows.find(x=>x.key===key)||{items:[]},k=key||'m'+Date.now()
+ const carrier=carrierFor(r),actual=r.estShip?'':r.ship??''
+ const direct=state.values['a'+k]==null
  const prices=sharedPrices(state)
  const catalog=new Map([...catalogList,...base.flatMap(b=>b.items)].map(i=>[i.sku,i]))
  const findSku=sku=>catalog.get(sku)||[...catalog.values()].find(i=>normal(i.sku)===normal(sku))
@@ -662,6 +686,9 @@ function editOrder(key){
  ${input('deliveryDate','Delivery date',r.deliveryDate,'date','')}
  ${input('date','Payout date',r.date,'date','')}
  ${input('usd','Payout · USD',r.usd,'number')}
+ <h3>Shipping</h3>
+ ${direct?`<label>Courier${courierSelect('orderCourier',carrier)}</label>
+ <label>Actual cost · PKR<input id="orderShipping" type="number" step=".01" min="0" max="1000000000" value="${actual}" placeholder="${r.estShip?'Est. '+rs(cents(r.ship)):'Enter cost'}"></label>`:'<div class="full sub">Amazon Fulfilled · Edit the USD fee from the order summary.</div>'}
  <div class="full sub">Edits are saved to this report only. ERP orders stay unchanged.</div>
  <h3>Products</h3></div><div id="lines"></div>
  <datalist id="skus">${[...catalog.values()].map(i=>'<option value="'+esc(i.sku)+'">'+esc(i.name)+'</option>').join('')}</datalist>
@@ -687,6 +714,10 @@ function editOrder(key){
  l.image='photo:'+res.photo;photos.set(l.image,l.encoded);l.encoded=null
  }
  return await save(s=>{
+ if(direct){
+ const selected=+el('orderCourier').value,amount=el('orderShipping').value
+ if(selected!==carrier||amount!==String(actual))directCost(s.values,k,selected,amount)
+ }
  if(!key)s.extra.push({...details,key:k,manual:true})
  if(!key||cents(details.usd)!==cents(r.usd))delete s.values.gross
  const items=lines.map(l=>{
