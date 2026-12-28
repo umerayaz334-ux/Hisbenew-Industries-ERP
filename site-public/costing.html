@@ -272,24 +272,104 @@ function all(){
  })
  return withEstimates(rows)
 }
+// Reapply only independent edits. Shipping fields form one transaction and
+// charge indexes can change after deletion, so never merge them individually.
+function reconcile(before,draft,latest){
+ const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
+ const merged=structuredClone(latest)
+ const touched=new Set(),remote=new Set()
+ const owners=new Map()
+ for(const snapshot of [before,draft,latest]){
+ for(const row of [...base,...snapshot.extra]){
+ for(const item of snapshot.orders[row.key]?.items??row.items??[])owners.set(item.id,row.key)
+ }
+ }
+ function groups(section,key){
+ if(section==='orders')return [key,'payout']
+ if(section!=='values')return [section]
+ const match=/^(s|ref|ignore|a|fx|r|c)([pm]\d+)$/.exec(key)
+ if(match)return match[1]==='r'?[match[2],'payout']:[match[2]]
+ if(key==='gross')return ['payout']
+ const id=key.replace(/^source_/,'')
+ return owners.has(id)?[owners.get(id),'unit:'+id]:[key]
+ }
+ function apply(section,key,old,local,current,target){
+ if(same(local,current))return
+ const changed=!same(local,old)
+ for(const group of groups(section,key)){
+ if(changed)touched.add(group)
+ if(!same(current,old))remote.add(group)
+ }
+ if(changed){
+ if(local===undefined)delete target[key]
+ else target[key]=local
+ }
+ }
+ for(const section of ['charges','extra'])apply(section,section,before[section],draft[section],latest[section],merged)
+ for(const section of ['values','orders']){
+ for(const key of new Set([...Object.keys(before[section]),...Object.keys(draft[section]),...Object.keys(latest[section])])){
+ apply(section,key,before[section][key],draft[section][key],latest[section][key],merged[section])
+ }
+ }
+ return [...touched].some(k=>remote.has(k))?null:merged
+}
+function reviewConflict(latest){
+ const d=document.createElement('dialog')
+ d.innerHTML='<h2>Review a newer edit</h2><p>Your edit was not saved. Another save changed related details. Keep your draft to copy it, or discard it and load the latest figures.</p><div class="actions"><button autofocus>Keep draft</button><button class="primary">Discard and update</button></div>'
+ document.body.append(d)
+ d.onclose=()=>d.remove()
+ d.querySelector('button').onclick=()=>d.close()
+ d.querySelector('.primary').onclick=()=>{
+ d.close()
+ el('deleteEntry').close()
+ el('modal').close()
+ state=latest
+ render()
+ el('status').textContent=''
+ }
+ el('status').textContent='Unsaved edit. Save again to review the latest figures.'
+ d.showModal()
+}
+async function reportRequest(body){
+ const res=await fetch('/costing.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(15000)})
+ if(res.status===401)throw Error('Session expired. Reload and enter your PIN.')
+ if(!res.ok&&res.status!==409)throw Error('Unable to save. Please try again.')
+ return res
+}
 async function save(change){
  if(busy)return false
  busy=true
- const next=structuredClone(state)
- change(next)
- rememberPrices(next)
- el('status').textContent='Saving…'
  try{
- const res=await fetch('/costing.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({version:state.version,save:next})})
- if(res.status===401)throw Error('Session expired. Reload and enter your PIN.')
- if(!res.ok)throw Error(res.status===409?'Another edit was saved. Reload before continuing.':'Unable to save. Please try again.')
+ const draft=structuredClone(state)
+ change(draft)
+ rememberPrices(draft)
+ let next=draft
+ el('status').textContent='Saving…'
+ for(let attempt=0;attempt<3;attempt++){
+ const res=await reportRequest({version:next.version,save:next})
+ if(res.status===409){
+ el('status').textContent='Checking newer edits…'
+ const latest=(await (await reportRequest({resume:true})).json()).state
+ latest.values={...latest.values}
+ latest.orders={...latest.orders}
+ latest.charges??=[]
+ next=reconcile(state,draft,latest)
+ if(!next){reviewConflict(latest);return false}
+ continue
+ }
  next.version=(await res.json()).version
  state=next
  el('status').textContent=''
  render()
  return true
- }catch(e){el('status').textContent=e.message; if(el('modal').open&&!el('deleteEntry').open)alert(e.message);return false}
- finally{busy=false}
+ }
+ throw Error('The report is being edited. Try saving again.')
+ }catch(e){
+ const message=e.name==='TimeoutError'?'Save timed out. Try again to check the latest figures.':e.message
+ el('status').textContent=message
+ if(el('modal').open&&!el('deleteEntry').open)alert(message)
+ return false
+ }finally{busy=false}
 }
 function field(key,value,title){
  return '<button title="'+esc(title)+'" class="'+(value==null?'missing':'amount')+'" onclick="inlineEdit(this,\''+key+'\','+(value??'null')+')">'+(value==null?'Missing':rs(cents(value)))+'</button>'
