@@ -46,7 +46,7 @@ jobs:
           token=os.environ["SYNC"]
           rows=json.loads(Fernet(base64.urlsafe_b64encode(bytes.fromhex(token))).decrypt(open("selected.enc","rb").read()))
           import subprocess
-          payload=json.dumps(dict(sync=token,rows=rows)).encode()
+          payload=json.dumps(dict(sync=token,**rows)).encode()
           result=subprocess.run(["curl","--fail","--retry","2","--retry-all-errors","--max-time","25","-sS","-H","Content-Type: application/json","--data-binary","@-","https://app.hisbenew.com/costing.php"],input=payload,stdout=subprocess.PIPE,check=True)
           assert json.loads(result.stdout)["ok"]
           PY

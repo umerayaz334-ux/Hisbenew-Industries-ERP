@@ -89,7 +89,13 @@ def build(db, source):
 if __name__ == '__main__':
     root = Path(os.getenv('ERP_ROOT') or 'C:/HisbenewERP')
     db = sqlite3.connect((root/'backend'/'hisbenew_industries.db').as_uri()+'?mode=ro',uri=True)
-    rows = build(db,json.loads(base64.b64decode(os.environ['SEED'])))
+    seed = json.loads(base64.b64decode(os.environ['SEED']))
+    rows = build(db,seed)
+    catalog = [dict(sku=sku,name=name,image=image or seed['images'].get(sku))
+               for sku,name,image in db.execute(
+                   "SELECT article_no, name, image_url FROM products WHERE tenant_id="
+                   "(SELECT id FROM tenants WHERE lower(slug)='cuterex' AND status='active') ORDER BY article_no")]
+
     db.close()
     count = sum(r['matched'] for r in rows)
     print('Orders matched:',count,'of',len(rows))
@@ -97,5 +103,5 @@ if __name__ == '__main__':
         raise SystemExit('Check tenant and order number formats')
     from cryptography.fernet import Fernet
     key = base64.urlsafe_b64encode(bytes.fromhex(os.environ['SYNC']))
-    Path("selected.enc").write_bytes(Fernet(key).encrypt(json.dumps(rows).encode()))
+    Path("selected.enc").write_bytes(Fernet(key).encrypt(json.dumps(dict(rows=rows,catalog=catalog)).encode()))
 
