@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 import re
 import sqlite3
-import urllib.request
+from difflib import SequenceMatcher
 
 
 def norm(s):
@@ -37,10 +37,13 @@ def build(db, source):
             names = [o[k] for k in ('name','company_name','import_customer_name',
                                      'import_customer_company_name','import_shipping_name','import_contact_name') if o[k]]
             order = norm(o['order_no'])
+            verified_name = any(norm(r['name']) in norm(n) for n in names)
+            close = SequenceMatcher(None,code,order).ratio()>=0.8
+            amount_match = any(abs(float(o[col] or 0)-float(r['usd']))<0.005 for col in ('expected_payout_usd','received_payout_usd'))
             if code:
-                if order not in (code, 'FAIRE'+code):
+                if order not in (code, 'FAIRE'+code) and not (verified_name and (close or amount_match)):
                     continue
-            elif norm(r['name']) not in map(norm, names):
+            elif not verified_name:
                 continue
             matches.append((o,names))
         if len(matches) != 1:
@@ -49,13 +52,13 @@ def build(db, source):
         if o['id'] in used:
             continue
         used.add(o['id'])
-        r.update(matched=True,code=o['order_no'].lstrip('#'))
+        r.update(matched=True,code=o['order_no'].lstrip('#'),source=r['code'],check=code!=norm(o['order_no']))
         for item in db.execute("""
             SELECT i.id, i.quantity, p.article_no, p.name, p.image_url FROM order_items i
             JOIN products p ON p.id=i.product_id AND p.tenant_id=i.tenant_id
             WHERE i.order_id=? AND i.tenant_id=? ORDER BY i.id""",(o['id'],tid)):
             r['items'].append(dict(id='i'+str(item['id']),qty=item['quantity'],sku=item['article_no'],
-                                   name=item['name'],image=item['image_url']))
+                                   name=item['name'],image=item['image_url'] or source['images'].get(item['article_no'])))
         for l in source['ledger']:
             tracking = norm(o['tracking_number'])
             exact = len(tracking)>=6 and tracking in (norm(l['track']),norm(l['ref']))
@@ -73,7 +76,7 @@ def build(db, source):
                     continue
             option = {k:l[k] for k in ('ref','day','service','kg','amount')}
             option['reason'] = 'Tracking' if exact else 'Full name' if full else 'First name'
-            option['verified'] = exact or (full and ship is not None and abs((ld-ship).days)<=3)
+            option['verified'] = exact or full
             r['options'].append(option)
             candidates.setdefault(l['ref'],[]).append(option)
     for r in rows:
@@ -95,3 +98,4 @@ if __name__ == '__main__':
     from cryptography.fernet import Fernet
     key = base64.urlsafe_b64encode(bytes.fromhex(os.environ['SYNC']))
     Path("selected.enc").write_bytes(Fernet(key).encrypt(json.dumps(rows).encode()))
+
