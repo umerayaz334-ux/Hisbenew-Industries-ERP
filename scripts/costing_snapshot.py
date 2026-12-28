@@ -92,10 +92,6 @@ if __name__ == '__main__':
     print('Orders matched:',count,'of',len(rows))
     if count < 1:
         raise SystemExit('Check tenant and order number formats')
-    body = json.dumps(dict(rows=rows,sync=os.environ['SYNC'])).encode()
-    req = urllib.request.Request('https://app.hisbenew.com/costing.php',data=body,
-                                 headers={'Content-Type':'application/json'})
-    with urllib.request.urlopen(req,timeout=30) as response:
-        if not json.load(response).get('ok'):
-            raise SystemExit('Snapshot not accepted')
-
+    from cryptography.fernet import Fernet
+    key = base64.urlsafe_b64encode(bytes.fromhex(os.environ['SYNC']))
+    Path("selected.enc").write_bytes(Fernet(key).encrypt(json.dumps(rows).encode()))

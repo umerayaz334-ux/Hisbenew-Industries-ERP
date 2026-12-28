@@ -23,3 +23,29 @@ jobs:
         run: |
           $root = if ($env:ERP_ROOT) { $env:ERP_ROOT } else { 'C:\HisbenewERP' }
           & (Join-Path $root 'backend\.venv\Scripts\python.exe') scripts\costing_snapshot.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sealed-orders
+          path: selected.enc
+          retention-days: 1
+  deliver:
+    needs: snapshot
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: sealed-orders
+      - run: python -m pip install cryptography
+      - name: Send snapshot to report host
+        env:
+          SYNC: ${{ secrets.COSTING_SYNC }}
+        run: |
+          python - <<'PY'
+          from cryptography.fernet import Fernet
+          import base64,os,json,urllib.request
+          token=os.environ["SYNC"]
+          rows=json.loads(Fernet(base64.urlsafe_b64encode(bytes.fromhex(token))).decrypt(open("selected.enc","rb").read()))
+          req=urllib.request.Request("https://app.hisbenew.com/costing.php",json.dumps(dict(sync=token,rows=rows)).encode(),{"Content-Type":"application/json"})
+          with urllib.request.urlopen(req,timeout=30) as res:
+              assert json.load(res)["ok"]
+          PY
