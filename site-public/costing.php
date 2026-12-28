@@ -52,7 +52,21 @@ if (isset($input['save'])) {
         foreach (['code','name','date','usd','key'] as $field) if (!is_string($r[$field]??null)||strlen($r[$field])>200) finish([],422);
         if (!is_numeric($r['usd']) || $r['usd']<0 || $r['usd']>1e9 || !preg_match('/^m[0-9]+$/D',$r['key'])) finish([],422);
     }
-    $state=['version'=>$state['version']+1,'values'=>(object)$values,'extra'=>$extra];
+    $orders=$input['save']['orders']??null;
+    $charges=$input['save']['charges']??null;
+    if (!is_array($orders)||!is_array($charges)||count($charges)>500||count($orders)>600) finish([],422);
+    foreach ($charges as $c) {
+        if (!is_string($c['name']??null)||!is_numeric($c['amount']??null)||$c['amount']<0||$c['amount']>1e9) finish([],422);
+    }
+    foreach ($orders as $key=>$r) {
+        if (!preg_match('/^[mp][0-9]+$/D',$key)) finish([],422);
+        foreach (['code','name','date','usd'] as $field) if (!is_string($r[$field]??null)||strlen($r[$field])>300) finish([],422);
+        if (!is_numeric($r['usd'])||$r['usd']<0||$r['usd']>1e9||!is_array($r['items']??null)) finish([],422);
+        foreach ($r['items'] as $i) {
+            if (!preg_match('/^[iu][a-f0-9-]+$/D',$i['id']??'')||!is_string($i['sku']??null)||!is_int($i['qty']??null)||$i['qty']<1||$i['qty']>100000) finish([],422);
+        }
+    }
+    $state=['version'=>$state['version']+1,'values'=>(object)$values,'extra'=>$extra,'orders'=>(object)$orders,'charges'=>$charges];
     storeFile($changes,$state);
     finish(['version'=>$state['version']]);
 }
