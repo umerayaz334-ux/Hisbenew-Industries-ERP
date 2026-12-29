@@ -35,6 +35,46 @@ function ParcelThumbnail({ imageUrl, name }) {
   </span>;
 }
 
+function PackageCopy({ request }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 2200);
+    return () => clearTimeout(timer);
+  }, [copied]);
+
+  const copy = async () => {
+    const item = request.item_description?.trim();
+    const qty = request.quantity;
+    const name = request.recipient_name?.trim();
+    const phone = request.recipient_phone?.trim();
+    const address = request.shipping_address?.replace(/\r\n/g, "\n").trim();
+    const message = [
+      "*\u{1F4E6} Package Details*",
+      item ? `*Items:* ${item}${qty ? " × " + qty : ""}` : qty && `*Quantity:* ${qty}`,
+      name && `*Name:* ${name}`,
+      phone && `*Phone:* ${phone}`,
+      address && `*Shipping Address:*\n${address}`,
+    ].filter(Boolean).join("\n\n") + "\n---------------------------------------------------";
+    try {
+      await navigator.clipboard.writeText(message);
+      setCopied(true);
+    } catch {
+      window.prompt("Copy these package details for WhatsApp", message);
+    }
+  };
+
+  return <button type="button" className="ls-whatsapp" onClick={copy} aria-live="polite"
+    title={`Copy package details for ${request.recipient_name || request.request_no}`}>
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {copied ? <path d="m4 12 5 5L20 6" /> : <><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+
+        <path d="M9.5 9.5c.3-.6.6-.6.9-.6h.7c.2 0 .5.1.6.4.3.7.8 2 .9 2.1.1.2.1.4 0 .6s-.3.4-.5.6c-.2.2-.4.4-.2.7.4.7 1.2 1.5 2 1.9.3.2.6.1.8-.1.2-.2.6-.7.8-.9.2-.2.4-.2.6-.1.2.1 1.4.7 1.7.8.2.1.4.2.5.3 0 .3 0 1.2-.8 1.8-.8.6-1.6.6-2.2.5-1.5-.2-3.1-1.2-4.4-2.5-1.3-1.3-2.3-2.9-2.5-4.4-.1-.6-.1-1.4.5-2.2z" /></>}
+    </svg>
+    {copied ? "Copied!" : "Copy for WhatsApp"}
+  </button>;
+}
+
 export default function LocalShipping() {
   const [requests, setRequests] = useState([]);
   const [clients, setClients] = useState([]);
@@ -220,6 +260,7 @@ export default function LocalShipping() {
                             <svg className="ls-recipient-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
                             <span className="ls-recipient-name">{request.recipient_name || "—"}</span>
                           </button>
+                          <PackageCopy request={request} />
                         </td>
                         <td>
                           <div className="ls-tracking">

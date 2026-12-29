@@ -141,3 +141,11 @@
 .local-shipping-table col.ls-service-col { width: 104px; }
 .ls-service-text { font-weight: 600; overflow-wrap: anywhere; }
 .local-shipping-admin-form textarea { resize: vertical; min-height: 56px; }
+
+.local-shipping-table .ls-whatsapp {
+  display:inline-flex; align-items:center; gap:4px; background:transparent;
+  border:0; padding:4px 0; font:inherit; font-size:11px; font-weight:650;
+  color:#08704f; cursor:pointer; white-space:nowrap;
+}
+.local-shipping-table .ls-whatsapp:hover {text-decoration:underline}
+.local-shipping-table .ls-whatsapp:focus-visible {outline:2px solid #08704f;outline-offset:2px}
