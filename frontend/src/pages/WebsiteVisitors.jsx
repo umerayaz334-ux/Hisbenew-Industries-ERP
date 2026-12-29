@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import api from "../api/api";
+import api, { getAuthHeaders } from "../api/api";
 import { parseUtcLocal, formatUtcLocal } from "../utils/dateUtils";
 import "./WebsiteVisitors.css";
 import { recentInsights } from "./recentInsights";
@@ -171,7 +171,67 @@ function VisitorInsights() {
   </section>;
 }
 
+function VisitorAccess({ip, close}) {
+  const dialog = useRef(null);
+  const [entries,setEntries] = useState(null);
+  const [busy,setBusy] = useState(false);
+  const [error,setError] = useState("");
+  const [message,setMessage] = useState("");
+  const request = useCallback(async (action, address, signal) => {
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const bearer = getAuthHeaders().Authorization;
+      if (!bearer) throw Error("Please sign in again.");
+      const res = await fetch("/visitor-access.php", {
+        method:"POST", redirect:"error", cache:"no-store", signal,
+        headers:{"Content-Type":"application/json","X-ERP-Access":bearer.slice(7)},
+        body:JSON.stringify({action,ip:address})
+      });
+      const result = await res.json();
+      if (!res.ok || !result.entries) throw Error(result.error || "Could not load access settings.");
+      setEntries(result.entries);
+      if (action!=="list") setMessage(address+(action==="block"?" blocked.":" unblocked."));
+    } catch (err) {
+      if (!signal?.aborted) setError(err instanceof SyntaxError ? "Access settings unavailable." : err.message);
+    } finally {
+      if (!signal?.aborted) setBusy(false);
+    }
+  },[]);
+  useEffect(()=>{
+    const controller=new AbortController();
+    const popup=dialog.current;
+    popup.showModal();
+    request("list", undefined, controller.signal);
+    return ()=>{ controller.abort();popup.close(); };
+  },[request]);
+  return <dialog ref={dialog} className="vi-access" aria-labelledby="vi-access-title" onCancel={e=>{e.preventDefault();if(!busy)close();}}>
+    <header><h2 id="vi-access-title">Website access</h2><button aria-label="Close" disabled={busy} onClick={close}>×</button></header>
+    <p>Blocked IPs see a maintenance page on their next visit to hisbenew.com. This affects everyone sharing the address, including any buyers or search crawlers.</p>
+    {error && <p role="alert">{error}</p>}
+    {busy && <p role="status">Updating…</p>}
+    {message && <p role="status">{message}</p>}
+    {entries && ip && !entries[ip] && !message && <div className="vi-ban">
+      <b>{ip}</b><button disabled={busy} onClick={()=>request("block",ip)}>Block this IP</button>
+    </div>}
+    {entries && <><h3>Blocked IPs ({Object.keys(entries).length})</h3>
+      {Object.entries(entries).map(([address,at])=><div key={address}>
+        <span>{address}<small>{new Date(at*1000).toLocaleString()}</small></span>
+        <button disabled={busy} onClick={()=>request("unblock",address)}>Unblock</button>
+      </div>)}</>}
+  </dialog>;
+}
+
 function WebsiteVisitors() {
+  const [access,setAccess]=useState(null);
+  const manageAccess=useMemo(()=>{
+    try{
+      const user=JSON.parse(localStorage.getItem("erpUser")||"{}");
+      return user.tenant_slug==="hisbenew" && (user.role==="admin" || user.role==="super_admin" || user.impersonatedBySuperAdmin);
+    }catch{return false;}
+  },[]);
+
   const [sessions, setSessions] = useState([]);
   const [selectedSessionId, setSelectedSessionId] = useState(null);
   const [detail, setDetail] = useState(null);
@@ -353,10 +413,12 @@ function WebsiteVisitors() {
     <div className="vi">
       <header className="vi-title">
         <h1>Visitor inbox</h1>
+        {manageAccess && <button className="vi-manage" onClick={()=>setAccess({})}>Blocked IPs</button>}
         <button className="vi-presence" onClick={() => { setFilter("Live"); setQuery(""); openThread(null); }}>
           {live.count ?? "…"} online
         </button>
       </header>
+      {access && <VisitorAccess ip={access.ip} close={()=>setAccess(null)}/>}
       <VisitorInsights />
       {error && <div role="alert">{error}</div>}
       <section className={'vi-shell' + (selectedSession ? ' has-thread' : '')}>
@@ -444,7 +506,8 @@ function WebsiteVisitors() {
             <small><a href="https://db-ip.com/" target="_blank" rel="noopener noreferrer">IP Geolocation by DB-IP</a></small>
             <dl>
               <div><dt>Contact</dt><dd>{selectedSession.visitor_contact || shortSessionId(selectedSession.session_id)}</dd></div>
-                  <div><dt>IP</dt><dd>{selectedSession.ip_address || "Unknown"}</dd></div>
+                  <div><dt>IP</dt><dd>{selectedSession.ip_address || "Unknown"}
+                    {manageAccess && selectedSession.ip_address && <button className="vi-manage" onClick={()=>setAccess({ip:selectedSession.ip_address})}>Block / unblock IP</button>}</dd></div>
                   <div><dt>IP location</dt><dd><CountryFlag visitor={selectedSession}/>{locationText(selectedSession) || "Unknown"} <small>(estimated)</small></dd></div>
                   <div><dt>Current page</dt><dd>{cleanPath(selectedSession.page_path)}</dd></div>
                   <div><dt>Last product</dt><dd>{selectedSession.last_product_name || "None"}</dd></div>
