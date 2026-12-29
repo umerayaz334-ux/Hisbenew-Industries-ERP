@@ -171,7 +171,8 @@ function VisitorInsights() {
   </section>;
 }
 
-function VisitorAccess({ip, close}) {
+function VisitorAccess({ip, session, close}) {
+  const [linked,setLinked]=useState(false);
   const dialog = useRef(null);
   const [entries,setEntries] = useState(null);
   const [busy,setBusy] = useState(false);
@@ -187,18 +188,19 @@ function VisitorAccess({ip, close}) {
       const res = await fetch("/visitor-access.php", {
         method:"POST", redirect:"error", cache:"no-store", signal,
         headers:{"Content-Type":"application/json","X-ERP-Access":bearer.slice(7)},
-        body:JSON.stringify({action,ip:address})
+        body:JSON.stringify({action,ip:address,session})
       });
       const result = await res.json();
       if (!res.ok || !result.entries) throw Error(result.error || "Could not load access settings.");
       setEntries(result.entries);
+      setLinked(result.linked);
       if (action!=="list") setMessage(address+(action==="block"?" blocked.":" unblocked."));
     } catch (err) {
       if (!signal?.aborted) setError(err instanceof SyntaxError ? "Access settings unavailable." : err.message);
     } finally {
       if (!signal?.aborted) setBusy(false);
     }
-  },[]);
+  },[session]);
   useEffect(()=>{
     const controller=new AbortController();
     const popup=dialog.current;
@@ -208,12 +210,12 @@ function VisitorAccess({ip, close}) {
   },[request]);
   return <dialog ref={dialog} className="vi-access" aria-labelledby="vi-access-title" onCancel={e=>{e.preventDefault();if(!busy)close();}}>
     <header><h2 id="vi-access-title">Website access</h2><button aria-label="Close" disabled={busy} onClick={close}>×</button></header>
-    <p>Blocked IPs see a maintenance page on their next visit to hisbenew.com. This affects everyone sharing the address, including any buyers or search crawlers.</p>
+    <p>Blocking covers the IP and selected visitor session. Updated tabs check every 5 seconds. This affects everyone sharing the address, including any buyers or search crawlers.</p>
     {error && <p role="alert">{error}</p>}
     {busy && <p role="status">Updating…</p>}
     {message && <p role="status">{message}</p>}
-    {entries && ip && !entries[ip] && !message && <div className="vi-ban">
-      <b>{ip}</b><button disabled={busy} onClick={()=>request("block",ip)}>Block this IP</button>
+    {entries && ip && (!entries[ip] || (!linked && session?.match(/^visitor_[a-f0-9]{32}$/))) && !message && <div className="vi-ban">
+      <b>{ip}</b><button disabled={busy} onClick={()=>request("block",ip)}>{entries[ip]?"Include this session":"Block this IP"}</button>
     </div>}
     {entries && <><h3>Blocked IPs ({Object.keys(entries).length})</h3>
       {Object.entries(entries).map(([address,at])=><div key={address}>
@@ -418,7 +420,7 @@ function WebsiteVisitors() {
           {live.count ?? "…"} online
         </button>
       </header>
-      {access && <VisitorAccess ip={access.ip} close={()=>setAccess(null)}/>}
+      {access && <VisitorAccess ip={access.ip} session={access.session} close={()=>setAccess(null)}/>}
       <VisitorInsights />
       {error && <div role="alert">{error}</div>}
       <section className={'vi-shell' + (selectedSession ? ' has-thread' : '')}>
@@ -507,7 +509,7 @@ function WebsiteVisitors() {
             <dl>
               <div><dt>Contact</dt><dd>{selectedSession.visitor_contact || shortSessionId(selectedSession.session_id)}</dd></div>
                   <div><dt>IP</dt><dd>{selectedSession.ip_address || "Unknown"}
-                    {manageAccess && selectedSession.ip_address && <button className="vi-manage" onClick={()=>setAccess({ip:selectedSession.ip_address})}>Block / unblock IP</button>}</dd></div>
+                    {manageAccess && selectedSession.ip_address && <button className="vi-manage" onClick={()=>setAccess({ip:selectedSession.ip_address,session:selectedSession.session_id})}>Block / unblock IP</button>}</dd></div>
                   <div><dt>IP location</dt><dd><CountryFlag visitor={selectedSession}/>{locationText(selectedSession) || "Unknown"} <small>(estimated)</small></dd></div>
                   <div><dt>Current page</dt><dd>{cleanPath(selectedSession.page_path)}</dd></div>
                   <div><dt>Last product</dt><dd>{selectedSession.last_product_name || "None"}</dd></div>

@@ -441,6 +441,31 @@
     const save = (key, value) => { try { localStorage.setItem('hisbenew_public_chat_' + key, value); } catch {} };
     const recentVisit = Date.now() - Number(saved('visit_time')) < 1800000;
     const sessionId = saved('session') || (recentVisit && saved('visit')) || 'visitor_' + Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2,'0')).join('');
+    // Stop already-open pages too, including tabs restored from the back/forward cache.
+    let checking = false, denied = false, visitorKey = '';
+    async function checkAccess() {
+      if (checking || denied || document.hidden) return;
+      checking = true;
+      try {
+        const response = await fetch('/visitor-access.php?check=1', {
+          cache:'no-store', signal:AbortSignal.timeout(4500),
+          headers: {'X-Visitor-Check':'1','X-Visitor-Key':visitorKey}
+        });
+        if (response.ok && (await response.json()).blocked === true) {
+          denied = true;
+          document.documentElement.style.visibility = 'hidden';
+          location.replace('/visitor-access.php?hb_maintenance=1');
+        }
+      } catch { /* A network outage is not a block. */ }
+      finally { checking = false; }
+    }
+    if (crypto.subtle) crypto.subtle.digest('SHA-256',new TextEncoder().encode(sessionId)).then(bytes=>{
+      visitorKey = Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');
+      checkAccess();
+    });
+    window.setInterval(checkAccess,5000);
+    window.addEventListener('pageshow', checkAccess);
+    document.addEventListener('visibilitychange', checkAccess);
     const widget = document.createElement('aside');
     widget.className = 'chat-widget';
     widget.innerHTML = `
@@ -577,6 +602,7 @@
     const viewKey = crypto.randomUUID();
     let visibleSince = null, elapsed = 0;
     function reportView() {
+      if (denied) return;
       const now = performance.now();
       if (visibleSince !== null) elapsed += now - visibleSince;
       else if (document.hidden) return;
@@ -602,7 +628,7 @@
     reportView();
     window.setInterval(reportView, 20000);
     const poll = async () => {
-      if (polling || document.hidden) return;
+      if (denied || polling || document.hidden) return;
       polling = true;
       try {
         const response = await fetch(API + '/public-live-chat/' + encodeURIComponent(sessionId) + '?tenant_slug=hisbenew', {cache:'no-store'});

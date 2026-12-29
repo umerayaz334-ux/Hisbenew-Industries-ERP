@@ -58,23 +58,50 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
     if (!$lock || !flock($lock, LOCK_EX)) reply(503,['error'=>'Storage busy.']);
     $list=rules();
     if ($list===null) reply(503,['error'=>'Cannot read blocked addresses.']);
+    $session = $body['session'] ?? '';
+    $key = is_string($session) && preg_match('/^visitor_[a-f0-9]{32}$/D',$session) ? hash('sha256',$session) : '';
     if ($action!=='list') {
-        if ($action==='block') $list[$ip]=time();
+        if ($action==='block') {
+            $existing=$list[$ip]??null;
+            $keys=is_array($existing)?$existing['sessions']:[];
+            if ($key && !in_array($key,$keys,true)) $keys[]=$key;
+            $list[$ip]=['at'=>time(),'sessions'=>$keys];
+        }
         else unset($list[$ip]);
         $tmp=$dir.'/writing.php';
         $contents=PREFIX.json_encode($list);
         if (file_put_contents($tmp,$contents)!==strlen($contents) || !rename($tmp,BLOCK_FILE))
             reply(503,['error'=>'Could not save the change.']);
     }
-    arsort($list);
-    reply(200,['entries'=>$list ?: (object)[]]);
+    $entries=[];
+    $linked=false;
+    foreach ($list as $addr=>$rule) {
+        $entries[$addr]=is_array($rule)?$rule['at']:$rule;
+        if ($key && is_array($rule) && in_array($key,$rule['sessions'],true)) $linked=true;
+    }
+    arsort($entries);
+    reply(200,['entries'=>$entries ?: (object)[], 'linked'=>$linked]);
 }
 
 header('Content-Type: text/html; charset=utf-8');
-if ($client && isset(rules()[$client])) {
+$list=rules() ?? [];
+$blocked=$client && isset($list[$client]);
+$check=($_GET['check']??'')==='1' && ($_SERVER['HTTP_X_VISITOR_CHECK']??'')==='1';
+$key=$check?($_SERVER['HTTP_X_VISITOR_KEY']??''):($_COOKIE['__Host-hbview']??'');
+if (is_string($key) && preg_match('/^[a-f0-9]{64}$/D',$key)) {
+    foreach ($list as $rule) {
+        if (is_array($rule) && in_array($key,$rule['sessions'],true)) {
+            $blocked=true;
+            if ($check) setcookie('__Host-hbview',$key,['path'=>'/','secure'=>true,'httponly'=>true,'samesite'=>'Strict']);
+            break;
+        }
+    }
+}
+if ($check) reply(200,['blocked'=>$blocked]);
+if ($blocked || ($_GET['hb_maintenance']??'')==='1') {
     http_response_code(503);
     header('Retry-After: 3600');
-    echo '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Under maintenance</title><style>body{display:grid;place-items:center;background:#171a1c;color:white;margin:0;min-height:100vh;font:16px system-ui}main{padding:32px}small{color:#ff945e;letter-spacing:2px}h1{font-size:clamp(32px,6vw,64px);margin:18px 0}p{color:#d0d5d8}</style><main><small>HISBENEW INDUSTRIES</small><h1>Under maintenance</h1><p>Please try again later.</p></main></html>';
+    echo '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Under maintenance</title><style>body{display:grid;place-items:center;background:#171a1c;color:white;margin:0;min-height:100vh;font:16px system-ui}main{padding:32px}small{color:#ff945e;letter-spacing:2px}h1{font-size:clamp(32px,6vw,64px);margin:18px 0}p{color:#d0d5d8}</style><main><small>HISBENEW INDUSTRIES</small><h1>Under maintenance</h1><p>Please try again later.</p><a style="color:white" href="/">Try again</a></main></html>';
     exit;
 }
 readfile(__DIR__.'/index.html');
