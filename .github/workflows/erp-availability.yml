@@ -1,0 +1,53 @@
+name: ERP availability
+on:
+  schedule:
+    - cron: '3-58/5 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/erp-availability.yml']
+permissions:
+  contents: read
+concurrency:
+  group: erp-availability
+  cancel-in-progress: false
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      api: ${{ steps.api.outcome }}
+    steps:
+      - id: api
+        continue-on-error: true
+        run: curl -fsS --max-time 12 --retry 2 --retry-all-errors https://api.hisbenew.com/health -o /dev/null
+      - name: Verify login page independently
+        run: curl -fsSL --max-time 12 --retry 2 --retry-all-errors https://app.hisbenew.com/login | grep -q '<script'
+  recover:
+    needs: probe
+    if: always() && github.ref == 'refs/heads/main' && (needs.probe.outputs.api != 'success' || github.event_name != 'schedule')
+    runs-on: self-hosted
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: aad5402b06115e15d66d3d5df46d015c0a8b34a0
+          path: availability
+          sparse-checkout: scripts
+          persist-credentials: false
+      - name: Check VPS locally and recover missing ERP API
+        shell: powershell
+        run: |
+          $healthy = $false
+          try {
+            $healthy = (Invoke-WebRequest http://127.0.0.1:8000/health -UseBasicParsing -TimeoutSec 8).StatusCode -eq 200
+          } catch {}
+          if (!$healthy) {
+            Start-Sleep 10
+            if (Get-NetTCPConnection -State Listen -LocalPort 8000 -ErrorAction SilentlyContinue) {
+              Invoke-WebRequest http://127.0.0.1:8000/health -UseBasicParsing -TimeoutSec 12 | Out-Null
+            } else {
+              & ./availability/scripts/recover-api.ps1 | Out-Null
+            }
+          }
+          (Invoke-WebRequest https://api.hisbenew.com/health -UseBasicParsing -TimeoutSec 15).StatusCode
