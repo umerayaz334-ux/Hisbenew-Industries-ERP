@@ -3,13 +3,6 @@ $erpBackend = 'C:\HisbenewERP\backend'
 $erpPython = Join-Path $erpBackend '.venv\Scripts\python.exe'
 $erpOperations = 'C:\HisbenewERP\operations'
 New-Item -ItemType Directory -Path $erpOperations -Force | Out-Null
-foreach ($erpLogName in @('api.err.log', 'recovery.log')) {
-    $erpLogPath = Join-Path $erpOperations $erpLogName
-    if (Test-Path -LiteralPath $erpLogPath) {
-        Write-Output "Recent ${erpLogName}:"
-        Get-Content -LiteralPath $erpLogPath -Tail 40
-    }
-}
 Write-Output ('Server boot: ' + (Get-CimInstance Win32_OperatingSystem).LastBootUpTime)
 Get-Service | Where-Object { $_.Name -match 'Hisbenew|uvicorn|nginx|caddy' } | Select-Object Name,Status,StartType | Format-Table
 Get-ScheduledTask | Where-Object { $_.TaskName -match 'Hisbenew|ERP|backend' } | Select-Object TaskName,State | Format-Table
