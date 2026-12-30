@@ -1,0 +1,36 @@
+name: Enable ERP API recovery
+on:
+  push:
+    branches: [codex/cross-tenant-order-forwarding-20261028]
+    paths: ['.github/workflows/enable-recovery.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  install:
+    runs-on: self-hosted
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - shell: powershell
+        run: |
+          Write-Output ([System.Security.Principal.WindowsIdentity]::GetCurrent().Name)
+          Get-PSDrive C | Select-Object Free
+          ./scripts/install-api-recovery.ps1
+          Start-ScheduledTask -TaskName 'Hisbenew ERP API Recovery'
+          Start-Sleep 10
+          Get-ScheduledTaskInfo -TaskName 'Hisbenew ERP API Recovery' | Format-List LastRunTime,LastTaskResult,NextRunTime
+      - if: always()
+        shell: powershell
+        run: |
+          $login = Invoke-WebRequest https://app.hisbenew.com/login -UseBasicParsing -TimeoutSec 15
+          if ($login.Content -notmatch '<script') { throw 'Login shell missing' }
+          Write-Output "VPS login shell $($login.StatusCode)"
+          (Invoke-WebRequest https://api.hisbenew.com/health -UseBasicParsing -TimeoutSec 10).StatusCode
+  public:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: |
+          curl -fsSL --max-time 15 --retry 2 https://app.hisbenew.com/login | grep -q '<script'
+          curl -fsS --max-time 15 --retry 2 https://api.hisbenew.com/health -o /dev/null
